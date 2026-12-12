@@ -96,6 +96,8 @@ apps/workbench    워크벤치 (React + TypeScript, Vite)
 apps/demo         데모 프로토타입 (카페 주문 앱)
 ```
 
+디자인은 Material 3를 따른다. 색은 시드 색에서 만든 tonal-spot 스킴 토큰(`--md-sys-color-*`, 워크벤치는 `#3B5BDB`, 데모는 `#7B5838`)을 쓰고, 워크벤치는 OS의 라이트/다크 설정을 따른다. 글꼴(Roboto, Noto Sans KR)과 아이콘(Material Symbols)은 npm 패키지로 함께 번들되므로 외부 CDN을 쓰지 않는다. 토큰은 각 앱의 `src/theme.css`에 있다.
+
 워크벤치는 프로토타입을 iframe에 띄우고 `postMessage`로 통신한다. 메시지 형식은 [packages/sdk/src/protocol.ts](packages/sdk/src/protocol.ts)에 있다.
 
 | 방향 | 메시지 |

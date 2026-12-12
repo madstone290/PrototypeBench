@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useGlobal, useScreenState } from '@prototypebench/sdk/react';
 import { bench, type LoginState } from '../bench';
+import { Icon, TextField } from '../ui';
 
 export function Login() {
   const [state, set] = useScreenState<LoginState>(bench, 'login');
@@ -30,9 +31,11 @@ export function Login() {
   return (
     <div className="screen login">
       <div className="login-hero">
-        <div className="big-emoji">☕</div>
-        <h1>오늘의 커피</h1>
-        <p className="muted">줄 서지 말고 미리 주문하세요</p>
+        <span className="hero-icon">
+          <Icon name="local_cafe" />
+        </span>
+        <h1 className="headline-medium">오늘의 커피</h1>
+        <p className="body-medium supporting">줄 서지 말고 미리 주문하세요</p>
       </div>
       <form
         className="login-form"
@@ -41,21 +44,19 @@ export function Login() {
           submit();
         }}
       >
-        <label>
-          이메일
-          <input type="email" value={state.email} placeholder="you@example.com" onChange={(e) => set('email', e.target.value)} />
-        </label>
-        <label>
-          비밀번호
-          <input type="password" value={password} placeholder="아무 값이나 입력" onChange={(e) => setPassword(e.target.value)} />
-        </label>
+        <TextField label="이메일" type="email" value={state.email} placeholder="you@example.com" onChange={(v) => set('email', v)} error={!!state.error} />
+        <TextField label="비밀번호" type="password" value={password} placeholder="아무 값이나 입력" onChange={setPassword} />
         {state.error && (
-          <p className="error" role="alert">
+          <p className="body-small error-text" role="alert">
             {state.error}
           </p>
         )}
-        {networkError && !state.error && <p className="warn">⚠ 네트워크 상태가 좋지 않아요</p>}
-        <button className="primary wide" type="submit" disabled={state.loading}>
+        {networkError && !state.error && (
+          <p className="body-small supporting with-icon">
+            <Icon name="signal_wifi_bad" /> 네트워크 상태가 좋지 않아요
+          </p>
+        )}
+        <button className="btn filled wide" type="submit" disabled={state.loading}>
           {state.loading ? '로그인 중…' : '로그인'}
         </button>
       </form>

@@ -1,6 +1,7 @@
 import type { Manifest, Snapshot, ToPrototype } from '@prototypebench/sdk';
 import { formatValue, screenMap } from '../describe';
 import { FieldEditor } from './FieldEditor';
+import { Icon } from './Icon';
 
 interface Props {
   manifest: Manifest;
@@ -19,17 +20,21 @@ export function SettingsPanel({ manifest, snapshot, send }: Props) {
       <section aria-labelledby="sec-screen">
         <header className="section-head">
           <div>
-            <h3 id="sec-screen">현재 화면{screen ? ` · ${screen.title}` : ''}</h3>
-            {screen?.description && <p className="section-desc">{screen.description}</p>}
+            <p className="label-medium overline">현재 화면</p>
+            <h3 id="sec-screen" className="title-medium">
+              {screen?.title ?? '없음'}
+            </h3>
+            {screen?.description && <p className="body-small supporting">{screen.description}</p>}
           </div>
           {screen && screenKeys.length > 0 && (
-            <button className="small" onClick={() => send({ type: 'reset-screen', screen: screen.id })}>
+            <button className="btn text" onClick={() => send({ type: 'reset-screen', screen: screen.id })}>
+              <Icon name="restart_alt" />
               초기화
             </button>
           )}
         </header>
-        {!screen && <p className="empty">아직 화면이 없습니다. 진입점부터 시작하거나 트리에서 화면을 고르세요.</p>}
-        {screen && screenKeys.length === 0 && <p className="empty">이 화면에는 바꿀 수 있는 값이 없습니다.</p>}
+        {!screen && <p className="empty body-medium">아직 화면이 없습니다. 진입점부터 시작하거나 트리에서 화면을 고르세요.</p>}
+        {screen && screenKeys.length === 0 && <p className="empty body-medium">이 화면에는 바꿀 수 있는 값이 없습니다.</p>}
         {screen &&
           screenKeys.map((key) => (
             <FieldEditor
@@ -41,10 +46,13 @@ export function SettingsPanel({ manifest, snapshot, send }: Props) {
             />
           ))}
         {enterWith.length > 0 && (
-          <p className="enter-with">
-            바로 진입 시 적용:{' '}
-            {enterWith.map(([k, v]) => `${manifest.global[k]?.label ?? k} = ${formatValue(v, manifest.global[k])}`).join(', ')}
-          </p>
+          <div className="info-card body-small">
+            <Icon name="login" />
+            <span>
+              바로 진입하면 함께 적용:{' '}
+              {enterWith.map(([k, v]) => `${manifest.global[k]?.label ?? k} ${formatValue(v, manifest.global[k])}`).join(', ')}
+            </span>
+          </div>
         )}
       </section>
 
@@ -52,8 +60,11 @@ export function SettingsPanel({ manifest, snapshot, send }: Props) {
         <section aria-labelledby="sec-global">
           <header className="section-head">
             <div>
-              <h3 id="sec-global">앱 전체</h3>
-              <p className="section-desc">화면을 옮겨도 유지되는 값</p>
+              <p className="label-medium overline">앱 전체</p>
+              <h3 id="sec-global" className="title-medium">
+                전역 값
+              </h3>
+              <p className="body-small supporting">화면을 옮겨도 유지됩니다.</p>
             </div>
           </header>
           {globalKeys.map((key) => (

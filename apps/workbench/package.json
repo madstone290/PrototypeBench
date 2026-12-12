@@ -9,7 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/noto-sans-kr": "^5.3.2",
+    "@fontsource/roboto": "^5.3.1",
     "@prototypebench/sdk": "*",
+    "material-symbols": "^0.51.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

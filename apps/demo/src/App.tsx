@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type ComponentType } from 'react';
 import { useGlobal } from '@prototypebench/sdk/react';
 import { bench, currentRoute } from './bench';
-import { LoginRequired } from './ui';
+import { EmptyState, LoginRequired } from './ui';
 import { Login } from './screens/Login';
 import { Menu } from './screens/Menu';
 import { Detail } from './screens/Detail';
@@ -31,7 +31,13 @@ export function App() {
   const [darkMode] = useGlobal(bench, 'darkMode');
 
   const Screen = route ? SCREENS[route] : undefined;
-  let body = Screen ? <Screen /> : <div className="screen center-screen">알 수 없는 화면: {route ?? '(없음)'}</div>;
+  let body = Screen ? (
+    <Screen />
+  ) : (
+    <div className="screen">
+      <EmptyState icon="help" title="알 수 없는 화면" body={route ?? '(없음)'} />
+    </div>
+  );
   if (Screen && route !== 'login' && !loggedIn) body = <LoginRequired />;
 
   return (

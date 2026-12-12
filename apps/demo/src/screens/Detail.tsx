@@ -1,7 +1,7 @@
 import { useGlobal, useScreenState } from '@prototypebench/sdk/react';
 import { bench, type DetailState, type MenuState } from '../bench';
 import { hasSizes, menuById, unitPrice, won, type Size } from '../data';
-import { CartButton, TopBar } from '../ui';
+import { CartButton, EmptyState, Icon, TopBar } from '../ui';
 
 const SIZES: Size[] = ['S', 'M', 'L'];
 
@@ -15,7 +15,7 @@ export function Detail() {
     return (
       <div className="screen">
         <TopBar title="메뉴 상세" back="menu" />
-        <div className="state-box">메뉴를 찾을 수 없어요.</div>
+        <EmptyState icon="search_off" title="메뉴를 찾을 수 없어요" />
       </div>
     );
   }
@@ -23,6 +23,7 @@ export function Detail() {
   const soldOut = menu.soldOut.includes(item.id);
   const size = state.size as Size;
   const total = unitPrice(item, size) * state.qty;
+  const extra = (s: Size) => unitPrice(item, s) - item.price;
 
   const addToCart = () => {
     const existing = cart.findIndex((c) => c.menuId === item.id && c.size === size);
@@ -38,39 +39,45 @@ export function Detail() {
     <div className="screen">
       <TopBar title="메뉴 상세" back="menu" right={<CartButton />} />
       <div className="content">
-        <div className="detail-hero">{item.emoji}</div>
-        <h2 className="detail-name">{item.name}</h2>
-        <p className="muted">{item.description}</p>
+        <div className="detail-hero">
+          <Icon name={item.icon} />
+        </div>
+        <h2 className="headline-small detail-name">{item.name}</h2>
+        <p className="body-medium supporting">{item.description}</p>
+        <p className="title-medium detail-price">{won(item.price)}</p>
 
         {hasSizes(item) && (
-          <div className="option">
-            <h3>사이즈</h3>
-            <div className="segmented">
+          <section className="option">
+            <h3 className="title-small">사이즈</h3>
+            <div className="segmented" role="group" aria-label="사이즈">
               {SIZES.map((s) => (
-                <button key={s} aria-pressed={size === s} onClick={() => set('size', s)}>
+                <button key={s} className="segment label-large" aria-pressed={size === s} onClick={() => set('size', s)}>
+                  {size === s && <Icon name="check" />}
                   {s}
-                  <small>{unitPrice(item, s) - item.price >= 0 ? `+${unitPrice(item, s) - item.price}` : unitPrice(item, s) - item.price}</small>
+                  <span className="segment-sub">{extra(s) === 0 ? '' : extra(s) > 0 ? `+${extra(s)}` : extra(s)}</span>
                 </button>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        <div className="option">
-          <h3>수량</h3>
+        <section className="option">
+          <h3 className="title-small">수량</h3>
           <div className="stepper">
-            <button aria-label="수량 줄이기" disabled={state.qty <= 1} onClick={() => set('qty', state.qty - 1)}>
-              −
+            <button className="icon-btn outlined" aria-label="수량 줄이기" disabled={state.qty <= 1} onClick={() => set('qty', state.qty - 1)}>
+              <Icon name="remove" />
             </button>
-            <span aria-live="polite">{state.qty}</span>
-            <button aria-label="수량 늘리기" disabled={state.qty >= 10} onClick={() => set('qty', state.qty + 1)}>
-              +
+            <span className="title-medium" aria-live="polite">
+              {state.qty}
+            </span>
+            <button className="icon-btn outlined" aria-label="수량 늘리기" disabled={state.qty >= 10} onClick={() => set('qty', state.qty + 1)}>
+              <Icon name="add" />
             </button>
           </div>
-        </div>
+        </section>
       </div>
-      <footer className="bottom">
-        <button className="primary wide" disabled={soldOut} onClick={addToCart}>
+      <footer className="bottom-bar">
+        <button className="btn filled wide" disabled={soldOut} onClick={addToCart}>
           {soldOut ? '품절된 메뉴예요' : `${won(total)} 장바구니 담기`}
         </button>
       </footer>

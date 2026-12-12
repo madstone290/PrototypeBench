@@ -2,7 +2,7 @@ import { useGlobal, useScreenState } from '@prototypebench/sdk/react';
 import { bench, type CartState } from '../bench';
 import { menuById, unitPrice, won } from '../data';
 import { totals } from '../pricing';
-import { TopBar } from '../ui';
+import { EmptyState, Icon, TextField, TopBar } from '../ui';
 
 export function Cart() {
   const [state, set] = useScreenState<CartState>(bench, 'cart');
@@ -17,66 +17,71 @@ export function Cart() {
     <div className="screen">
       <TopBar title="장바구니" back="menu" />
       {cart.length === 0 ? (
-        <div className="content state-box">
-          <div className="big-emoji">🛒</div>
-          <p>장바구니가 비어 있어요.</p>
-          <button onClick={() => bench.go('menu')}>메뉴 보러 가기</button>
-        </div>
+        <EmptyState
+          icon="shopping_bag"
+          title="장바구니가 비어 있어요"
+          action={
+            <button className="btn tonal" onClick={() => bench.go('menu')}>
+              메뉴 보러 가기
+            </button>
+          }
+        />
       ) : (
         <>
           <div className="content">
-            <ul className="cart-list">
+            <ul className="list">
               {cart.map((c, i) => {
                 const item = menuById(c.menuId);
                 if (!item) return null;
                 return (
-                  <li key={`${c.menuId}-${c.size}`} className="cart-item">
-                    <span className="menu-emoji">{item.emoji}</span>
-                    <span className="menu-info">
-                      <span className="menu-name">{item.name}</span>
-                      <span className="menu-desc">
+                  <li key={`${c.menuId}-${c.size}`} className="list-item static">
+                    <span className="leading-icon">
+                      <Icon name={item.icon} />
+                    </span>
+                    <span className="list-text">
+                      <span className="body-large">{item.name}</span>
+                      <span className="body-medium supporting">
                         {item.category !== 'dessert' ? `${c.size} · ` : ''}
                         {won(unitPrice(item, c.size) * c.qty)}
                       </span>
                     </span>
-                    <span className="stepper small">
-                      <button aria-label={`${item.name} 하나 빼기`} onClick={() => changeQty(i, -1)}>
-                        −
+                    <span className="stepper compact">
+                      <button className="icon-btn small" aria-label={`${item.name} 하나 빼기`} onClick={() => changeQty(i, -1)}>
+                        <Icon name={c.qty === 1 ? 'delete' : 'remove'} />
                       </button>
-                      <span>{c.qty}</span>
-                      <button aria-label={`${item.name} 하나 더`} onClick={() => changeQty(i, 1)}>
-                        +
+                      <span className="label-large">{c.qty}</span>
+                      <button className="icon-btn small" aria-label={`${item.name} 하나 더`} onClick={() => changeQty(i, 1)}>
+                        <Icon name="add" />
                       </button>
                     </span>
                   </li>
                 );
               })}
             </ul>
-            <label className="coupon">
-              쿠폰 코드
-              <input value={state.coupon} placeholder="WELCOME" onChange={(e) => set('coupon', e.target.value)} />
-            </label>
-            <dl className="totals">
-              <dt>상품 금액</dt>
-              <dd>{won(t.subtotal)}</dd>
+            <div className="spaced">
+              <TextField label="쿠폰 코드" value={state.coupon} placeholder="WELCOME" onChange={(v) => set('coupon', v)} supporting={t.couponDiscount > 0 ? '쿠폰이 적용됐어요' : undefined} />
+            </div>
+            <dl className="card outlined-card totals">
+              <dt className="body-medium">상품 금액</dt>
+              <dd className="body-medium">{won(t.subtotal)}</dd>
               {t.membershipDiscount > 0 && (
                 <>
-                  <dt>VIP 할인</dt>
-                  <dd className="discount">−{won(t.membershipDiscount)}</dd>
+                  <dt className="body-medium">VIP 할인</dt>
+                  <dd className="body-medium discount">−{won(t.membershipDiscount)}</dd>
                 </>
               )}
               {t.couponDiscount > 0 && (
                 <>
-                  <dt>쿠폰 할인</dt>
-                  <dd className="discount">−{won(t.couponDiscount)}</dd>
+                  <dt className="body-medium">쿠폰 할인</dt>
+                  <dd className="body-medium discount">−{won(t.couponDiscount)}</dd>
                 </>
               )}
-              <dt className="grand">결제 금액</dt>
-              <dd className="grand">{won(t.total)}</dd>
+              <dt className="title-medium grand">결제 금액</dt>
+              <dd className="title-medium grand">{won(t.total)}</dd>
             </dl>
           </div>
-          <footer className="bottom">
-            <button className="primary wide" onClick={() => bench.go('checkout')}>
+          <footer className="bottom-bar">
+            <button className="btn filled wide" onClick={() => bench.go('checkout')}>
               {won(t.total)} 주문하기
             </button>
           </footer>

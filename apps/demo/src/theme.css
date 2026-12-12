@@ -1,0 +1,145 @@
+/*
+ * Material 3 tokens for the cafe demo: tonal-spot scheme from seed #7B5838,
+ * generated with @material/material-color-utilities. Dark follows the app's
+ * own darkMode value (.phone.dark), not the OS.
+ */
+.phone {
+  color-scheme: light;
+  --md-sys-color-primary: #87521b;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #ffdcc0;
+  --md-sys-color-on-primary-container: #6a3b03;
+  --md-sys-color-secondary: #735943;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #ffdcc0;
+  --md-sys-color-on-secondary-container: #5a422d;
+  --md-sys-color-tertiary: #5a6238;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #dee8b2;
+  --md-sys-color-on-tertiary-container: #424a23;
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #ffdad6;
+  --md-sys-color-on-error-container: #93000a;
+  --md-sys-color-surface: #fff8f5;
+  --md-sys-color-on-surface: #221a14;
+  --md-sys-color-surface-variant: #f2dfd1;
+  --md-sys-color-on-surface-variant: #51443a;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #fff1e8;
+  --md-sys-color-surface-container: #fbebe0;
+  --md-sys-color-surface-container-high: #f5e5db;
+  --md-sys-color-surface-container-highest: #efe0d5;
+  --md-sys-color-outline: #837469;
+  --md-sys-color-outline-variant: #d5c3b6;
+}
+
+.phone.dark {
+  color-scheme: dark;
+  --md-sys-color-primary: #feb877;
+  --md-sys-color-on-primary: #4b2800;
+  --md-sys-color-primary-container: #6a3b03;
+  --md-sys-color-on-primary-container: #ffdcc0;
+  --md-sys-color-secondary: #e2c0a5;
+  --md-sys-color-on-secondary: #412c19;
+  --md-sys-color-secondary-container: #5a422d;
+  --md-sys-color-on-secondary-container: #ffdcc0;
+  --md-sys-color-tertiary: #c2cb98;
+  --md-sys-color-on-tertiary: #2c340e;
+  --md-sys-color-tertiary-container: #424a23;
+  --md-sys-color-on-tertiary-container: #dee8b2;
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #ffdad6;
+  --md-sys-color-surface: #19120c;
+  --md-sys-color-on-surface: #efe0d5;
+  --md-sys-color-surface-variant: #51443a;
+  --md-sys-color-on-surface-variant: #d5c3b6;
+  --md-sys-color-surface-container-lowest: #130d07;
+  --md-sys-color-surface-container-low: #221a14;
+  --md-sys-color-surface-container: #261e18;
+  --md-sys-color-surface-container-high: #312822;
+  --md-sys-color-surface-container-highest: #3c332c;
+  --md-sys-color-outline: #9e8e82;
+  --md-sys-color-outline-variant: #51443a;
+}
+
+:root {
+  --md-ref-typeface-plain: 'Roboto', 'Noto Sans KR', system-ui, sans-serif;
+  --md-sys-shape-xs: 4px;
+  --md-sys-shape-sm: 8px;
+  --md-sys-shape-md: 12px;
+  --md-sys-shape-lg: 16px;
+  --md-sys-shape-xl: 28px;
+  --md-sys-shape-full: 999px;
+  --md-sys-elevation-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --md-sys-motion-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.display-small {
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 400;
+}
+.headline-medium {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 400;
+}
+.headline-small {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 400;
+}
+.title-large {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 400;
+}
+.title-medium {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: 0.15px;
+}
+.title-small {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+.body-large {
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0.5px;
+}
+.body-medium {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.25px;
+}
+.body-small {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.4px;
+}
+.label-large {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+.label-medium {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+.label-small {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}

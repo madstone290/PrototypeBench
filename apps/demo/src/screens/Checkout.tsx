@@ -2,7 +2,9 @@ import { useGlobal, useScreenState } from '@prototypebench/sdk/react';
 import { bench, checkoutFields, type CartState, type CheckoutState } from '../bench';
 import { won } from '../data';
 import { totals } from '../pricing';
-import { Spinner, TopBar } from '../ui';
+import { Icon, Progress, TopBar } from '../ui';
+
+const PAYMENT_ICON: Record<string, string> = { card: 'credit_card', easy: 'account_balance_wallet', store: 'storefront' };
 
 export function Checkout() {
   const [state, set] = useScreenState<CheckoutState>(bench, 'checkout');
@@ -35,7 +37,7 @@ export function Checkout() {
     return (
       <div className="screen">
         <TopBar title="결제" />
-        <Spinner label="결제를 처리하고 있어요…" />
+        <Progress label="결제를 처리하고 있어요…" />
       </div>
     );
   }
@@ -44,31 +46,33 @@ export function Checkout() {
     <div className="screen">
       <TopBar title="결제" back="cart" />
       <div className="content">
-        <div className="option">
-          <h3>결제 수단</h3>
-          <div className="radio-list" role="radiogroup">
+        <section className="option">
+          <h3 className="title-small">결제 수단</h3>
+          <div className="list" role="radiogroup" aria-label="결제 수단">
             {checkoutFields.payment.options.map((o) => (
-              <button key={o.value} role="radio" aria-checked={state.payment === o.value} className="radio" onClick={() => set('payment', o.value)}>
-                <span className="radio-dot" aria-hidden />
-                {o.label}
+              <button key={o.value} role="radio" aria-checked={state.payment === o.value} className="list-item radio-item" onClick={() => set('payment', o.value)}>
+                <span className="radio" aria-hidden />
+                <span className="list-text body-large">{o.label}</span>
+                <Icon name={PAYMENT_ICON[o.value] ?? 'payments'} className="supporting" />
               </button>
             ))}
           </div>
-        </div>
-        <dl className="totals">
-          <dt>주문 상품</dt>
-          <dd>{cart.reduce((n, c) => n + c.qty, 0)}개</dd>
-          <dt className="grand">결제 금액</dt>
-          <dd className="grand">{won(t.total)}</dd>
+        </section>
+        <dl className="card outlined-card totals">
+          <dt className="body-medium">주문 상품</dt>
+          <dd className="body-medium">{cart.reduce((n, c) => n + c.qty, 0)}개</dd>
+          <dt className="title-medium grand">결제 금액</dt>
+          <dd className="title-medium grand">{won(t.total)}</dd>
         </dl>
         {state.error && (
-          <p className="error" role="alert">
+          <div className="card error-card body-medium" role="alert">
+            <Icon name="error" />
             {state.error}
-          </p>
+          </div>
         )}
       </div>
-      <footer className="bottom">
-        <button className="primary wide" disabled={cart.length === 0} onClick={pay}>
+      <footer className="bottom-bar">
+        <button className="btn filled wide" disabled={cart.length === 0} onClick={pay}>
           {cart.length === 0 ? '장바구니가 비어 있어요' : `${won(t.total)} 결제하기`}
         </button>
       </footer>
