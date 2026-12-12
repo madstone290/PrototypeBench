@@ -1,12 +1,12 @@
 /*
  * Workbench design tokens. Desktop developer-tool conventions (as in
- * component explorers and IDEs): system font at 13px, dense 28px controls,
+ * component explorers and IDEs): Pretendard at 13px, dense 28px controls,
  * neutral greys with one accent, hairline borders instead of shadows.
  * Follows the OS light/dark setting.
  */
 :root {
   color-scheme: light;
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace;
 
   --bg: #ffffff;

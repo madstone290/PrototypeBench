@@ -102,7 +102,7 @@ apps/workbench    워크벤치 (React + TypeScript, Vite)
 apps/demo         데모 프로토타입 (카페 주문 앱)
 ```
 
-워크벤치 디자인은 컴포넌트 탐색기·IDE 같은 데스크톱 개발 도구의 관례를 따른다. 시스템 글꼴 13px, 28px 높이의 촘촘한 컨트롤, 중립 회색과 강조색 하나, 그림자 대신 얇은 경계선, Lucide 선 아이콘을 쓰고 OS의 라이트/다크 설정을 따른다. 설정은 속성 표, 히스토리는 이벤트 로그 형태다. 토큰은 `apps/workbench/src/theme.css`에 있다. 데모 프로토타입은 모바일 앱이라 Material 3 토큰(`apps/demo/src/theme.css`)을 그대로 쓴다.
+워크벤치 디자인은 컴포넌트 탐색기·IDE 같은 데스크톱 개발 도구의 관례를 따른다. Pretendard 13px, 28px 높이의 촘촘한 컨트롤, 중립 회색과 강조색 하나, 그림자 대신 얇은 경계선, Lucide 선 아이콘을 쓰고 OS의 라이트/다크 설정을 따른다. 설정은 속성 표, 히스토리는 이벤트 로그 형태다. 토큰은 `apps/workbench/src/theme.css`에 있다. 데모 프로토타입은 모바일 앱이라 Material 3 토큰(`apps/demo/src/theme.css`)을 그대로 쓴다.
 
 워크벤치는 프로토타입을 iframe에 띄우고 `postMessage`로 통신한다. 메시지 형식은 [packages/sdk/src/protocol.ts](packages/sdk/src/protocol.ts)에 있다.
 
