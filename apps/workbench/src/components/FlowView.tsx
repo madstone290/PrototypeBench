@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Manifest } from '@prototypebench/sdk';
 import { layoutFlow, NODE_H, NODE_W } from '../flowLayout';
 import { Icon } from './Icon';
+
+const MIN_FIT_SCALE = 0.7;
 
 interface Props {
   manifest: Manifest;
@@ -14,11 +16,22 @@ interface Props {
 export function FlowView({ manifest, current, visited, traversed, onJump }: Props) {
   const layout = useMemo(() => layoutFlow(manifest), [manifest]);
   const [fit, setFit] = useState(true);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [canvasWidth, setCanvasWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setCanvasWidth(entry!.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // "Fit" shrinks to the canvas width, but not below a readable size; past that it scrolls.
+  const scale = fit && canvasWidth > 0 ? Math.min(1, Math.max(MIN_FIT_SCALE, canvasWidth / layout.width)) : 1;
 
   return (
     <div className="flow">
       <div className="flow-bar">
-        <ul className="legend body-small" aria-label="범례">
+        <ul className="legend" aria-label="범례">
           <li>
             <i className="lg current" /> 현재 화면
           </li>
@@ -32,16 +45,15 @@ export function FlowView({ manifest, current, visited, traversed, onJump }: Prop
             <i className="lg back" /> 되돌아가는 경로
           </li>
         </ul>
-        <button className="icon-btn" aria-pressed={fit} onClick={() => setFit((f) => !f)} aria-label={fit ? '실제 크기로 보기' : '영역에 맞추기'} title={fit ? '실제 크기로 보기' : '영역에 맞추기'}>
-          <Icon name={fit ? 'zoom_in' : 'fit_screen'} />
+        <button className="icon-btn" onClick={() => setFit((f) => !f)} aria-label={fit ? '실제 크기로 보기' : '영역에 맞추기'} title={fit ? '실제 크기로 보기' : '영역에 맞추기'}>
+          <Icon name={fit ? 'zoom-in' : 'fill'} />
         </button>
       </div>
-      <div className="flow-canvas">
+      <div className="flow-canvas" ref={canvasRef}>
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          width={fit ? undefined : layout.width}
-          height={fit ? undefined : layout.height}
-          style={fit ? { width: '100%', maxWidth: layout.width, height: 'auto' } : undefined}
+          width={layout.width * scale}
+          height={layout.height * scale}
           role="img"
           aria-label="화면 흐름도"
         >
@@ -79,7 +91,7 @@ export function FlowView({ manifest, current, visited, traversed, onJump }: Prop
                   if (e.key === 'Enter' || e.key === ' ') onJump(n.id);
                 }}
               >
-                <rect width={NODE_W} height={NODE_H} rx={12} />
+                <rect width={NODE_W} height={NODE_H} rx={6} />
                 <text x={NODE_W / 2} y={NODE_H / 2} dominantBaseline="central" textAnchor="middle">
                   {n.title}
                 </text>
@@ -93,7 +105,7 @@ export function FlowView({ manifest, current, visited, traversed, onJump }: Prop
           })}
         </svg>
       </div>
-      <p className="flow-hint body-small">노드를 누르면 그 화면으로 바로 진입합니다.</p>
+      <p className="flow-hint">노드를 누르면 그 화면으로 바로 진입합니다.</p>
     </div>
   );
 }

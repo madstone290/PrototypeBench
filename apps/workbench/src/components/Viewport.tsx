@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Status } from '../session';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 
-export const DEVICES = [
-  { id: 'phone', label: '모바일', icon: 'smartphone', width: 390, height: 844 },
+export const DEVICES: { id: string; label: string; icon: IconName; width: number; height: number }[] = [
+  { id: 'phone', label: '모바일', icon: 'phone', width: 390, height: 844 },
   { id: 'tablet', label: '태블릿', icon: 'tablet', width: 820, height: 1180 },
-  { id: 'desktop', label: '데스크톱', icon: 'desktop_windows', width: 1280, height: 800 },
-  { id: 'fill', label: '채우기', icon: 'fit_screen', width: 0, height: 0 },
-] as const;
+  { id: 'desktop', label: '데스크톱', icon: 'desktop', width: 1280, height: 800 },
+  { id: 'fill', label: '채우기', icon: 'fill', width: 0, height: 0 },
+];
 
-export type DeviceId = (typeof DEVICES)[number]['id'];
+export type DeviceId = 'phone' | 'tablet' | 'desktop' | 'fill';
 
 interface Props {
   url: string;
@@ -37,7 +37,7 @@ export function Viewport({ url, frameKey, iframeRef, onFrameLoad, device, status
     return () => observer.disconnect();
   }, []);
 
-  const spec = DEVICES.find((d) => d.id === device)!;
+  const spec = DEVICES.find((d) => d.id === device) ?? DEVICES[0]!;
   const fill = spec.id === 'fill';
   const scale = fill || stage.w === 0 ? 1 : Math.min(1, (stage.w - MARGIN) / spec.width, (stage.h - MARGIN) / spec.height);
 
@@ -54,19 +54,19 @@ export function Viewport({ url, frameKey, iframeRef, onFrameLoad, device, status
         />
       </div>
       {!fill && (
-        <div className="scale-note label-small">
+        <div className="scale-note">
           {spec.width} × {spec.height} · {Math.round(scale * 100)}%
         </div>
       )}
       {status === 'timeout' && (
-        <div className="stage-card" role="alert">
-          <Icon name="link_off" className="stage-card-icon" />
+        <div className="callout callout-error" role="alert">
+          <Icon name="unlink" />
           <div>
-            <h2 className="title-medium">어댑터가 응답하지 않습니다</h2>
-            <p className="body-medium">
+            <strong>어댑터가 응답하지 않습니다</strong>
+            <p>
               주소가 맞는지, 프로토타입 서버가 켜져 있는지, 프로토타입에서 <code>bench.start()</code>를 호출했는지 확인하세요.
             </p>
-            <code className="body-small url">{url}</code>
+            <code className="callout-url">{url}</code>
           </div>
         </div>
       )}

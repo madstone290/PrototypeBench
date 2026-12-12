@@ -4,9 +4,14 @@ export const NODE_W = 140;
 export const NODE_H = 42;
 const COL_GAP = 28;
 const LEVEL_GAP = 64;
+/** A level with more screens than this wraps onto several rows. */
+const MAX_PER_ROW = 5;
+const ROW_GAP = 20;
 const PAD = 28;
 const LOOP_GAP = 26;
-const LOOP_STEP = 14;
+const LOOP_STEP = 10;
+/** Back edges fan out to at most this many lanes, then share the outermost one. */
+const MAX_LOOP_LANES = 10;
 
 export interface FlowNode {
   id: string;
@@ -38,7 +43,7 @@ export interface FlowLayout {
 /**
  * Top-down levels by distance from the entry screen (breadth-first over
  * links); screens the entry cannot reach go on a last level. Each level is
- * centred and keeps tree order.
+ * centred, keeps tree order and wraps after MAX_PER_ROW screens.
  */
 export function layoutFlow(manifest: Manifest): FlowLayout {
   const screens = flattenScreens(manifest.tree);
@@ -62,23 +67,25 @@ export function layoutFlow(manifest: Manifest): FlowLayout {
     const d = depth.get(s.id) ?? unreachableLevel;
     levels.set(d, [...(levels.get(d) ?? []), s.id]);
   }
-  const widest = Math.max(1, ...[...levels.values()].map((ids) => ids.length));
+  const widest = Math.min(MAX_PER_ROW, Math.max(1, ...[...levels.values()].map((ids) => ids.length)));
   const rowWidth = (count: number) => count * NODE_W + (count - 1) * COL_GAP;
   const contentWidth = rowWidth(widest);
 
   const nodeById = new Map<string, FlowNode>();
-  for (const [d, ids] of levels) {
-    const left = PAD + (contentWidth - rowWidth(ids.length)) / 2;
-    ids.forEach((id, i) => {
-      nodeById.set(id, {
-        id,
-        title: byId.get(id)!.title,
-        depth: d,
-        x: left + i * (NODE_W + COL_GAP),
-        y: PAD + 14 + d * (NODE_H + LEVEL_GAP),
+  let y = PAD + 14;
+  for (const d of [...levels.keys()].sort((a, b) => a - b)) {
+    const ids = levels.get(d)!;
+    for (let start = 0; start < ids.length; start += MAX_PER_ROW) {
+      const row = ids.slice(start, start + MAX_PER_ROW);
+      const left = PAD + (contentWidth - rowWidth(row.length)) / 2;
+      row.forEach((id, i) => {
+        nodeById.set(id, { id, title: byId.get(id)!.title, depth: d, x: left + i * (NODE_W + COL_GAP), y });
       });
-    });
+      y += NODE_H + ROW_GAP;
+    }
+    y += LEVEL_GAP - ROW_GAP;
   }
+  const bottom = y - LEVEL_GAP;
   const nodes = screens.map((s) => nodeById.get(s.id)!);
 
   const rightEdge = PAD + contentWidth;
@@ -102,7 +109,7 @@ export function layoutFlow(manifest: Manifest): FlowLayout {
         const lift = 22 + Math.abs(b.x - a.x) / 12;
         edges.push({ from: a.id, to: b.id, direction: 'same', path: `M${x1},${y} C${x1},${y - lift} ${x2},${y - lift} ${x2},${y}` });
       } else {
-        const out = rightEdge + LOOP_GAP + loops * LOOP_STEP;
+        const out = rightEdge + LOOP_GAP + Math.min(loops, MAX_LOOP_LANES) * LOOP_STEP;
         loops += 1;
         const x1 = a.x + NODE_W;
         const y1 = a.y + NODE_H / 2 + 6;
@@ -118,11 +125,10 @@ export function layoutFlow(manifest: Manifest): FlowLayout {
     }
   }
 
-  const levelsCount = Math.max(...levels.keys()) + 1;
   return {
     nodes,
     edges,
-    width: rightEdge + PAD + (loops > 0 ? LOOP_GAP + loops * LOOP_STEP : 0),
-    height: PAD * 2 + 14 + levelsCount * NODE_H + (levelsCount - 1) * LEVEL_GAP,
+    width: rightEdge + PAD + (loops > 0 ? LOOP_GAP + Math.min(loops, MAX_LOOP_LANES) * LOOP_STEP : 0),
+    height: bottom + PAD,
   };
 }

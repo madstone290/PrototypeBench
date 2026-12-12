@@ -1,8 +1,77 @@
-/** A Material Symbols (outlined) glyph. Decorative: label the control, not the icon. */
-export function Icon({ name, filled = false, className = '' }: { name: string; filled?: boolean; className?: string }) {
-  return (
-    <span className={`material-symbols-outlined icon ${filled ? 'filled' : ''} ${className}`} aria-hidden>
-      {name}
-    </span>
-  );
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  CornerLeftUp,
+  Folder,
+  History,
+  Link2,
+  Loader,
+  LogIn,
+  Maximize,
+  Minus,
+  Monitor,
+  MonitorSmartphone,
+  MousePointerClick,
+  Navigation,
+  Play,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Search,
+  SlidersHorizontal,
+  Smartphone,
+  Tablet,
+  Trash2,
+  Undo2,
+  Unlink,
+  Workflow,
+  X,
+  ZoomIn,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** Icon names used across the workbench, mapped to Lucide line icons. */
+const ICONS = {
+  'arrow-right': ArrowRight,
+  check: Check,
+  'chevron-down': ChevronDown,
+  'chevron-right': ChevronRight,
+  'collapse-all': ChevronsDownUp,
+  cycle: CornerLeftUp,
+  folder: Folder,
+  history: History,
+  link: Link2,
+  loading: Loader,
+  login: LogIn,
+  fill: Maximize,
+  minus: Minus,
+  desktop: Monitor,
+  screen: MonitorSmartphone,
+  click: MousePointerClick,
+  jump: Navigation,
+  play: Play,
+  plus: Plus,
+  reset: RotateCcw,
+  reload: RotateCw,
+  search: Search,
+  controls: SlidersHorizontal,
+  phone: Smartphone,
+  tablet: Tablet,
+  trash: Trash2,
+  undo: Undo2,
+  unlink: Unlink,
+  flow: Workflow,
+  close: X,
+  'zoom-in': ZoomIn,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof ICONS;
+
+/** Decorative line icon: label the control, not the icon. */
+export function Icon({ name, size = 16, className = '' }: { name: IconName; size?: number; className?: string }) {
+  const Glyph = ICONS[name];
+  return <Glyph size={size} strokeWidth={1.75} className={`icon ${className}`} aria-hidden focusable={false} />;
 }

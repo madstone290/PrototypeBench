@@ -96,9 +96,9 @@ export function FlowTree({ manifest, current, onJump }: Props) {
   return (
     <div className="flow-tree">
       <div className="flow-tree-bar">
-        <span className="label-medium supporting">진입점 {roots.length}개</span>
+        <span title="외부에서 들어올 수 있는 화면이 맨 위에 있어요. 경로 위쪽에 이미 있는 화면은 ↰ 표시로 끝나요.">진입점 {roots.length}개</span>
         <button className="icon-btn small" onClick={() => setExpanded(new Set())} aria-label="모두 접기" title="모두 접기">
-          <Icon name="unfold_less" />
+          <Icon name="collapse-all" size={14} />
         </button>
       </div>
       <div role="tree" aria-label="이동 흐름" className="nav-tree">
@@ -120,7 +120,7 @@ export function FlowTree({ manifest, current, onJump }: Props) {
               aria-expanded={row.expandable ? row.expanded : undefined}
               aria-selected={isCurrent}
               tabIndex={row.key === tabbable ? 0 : -1}
-              className={`tree-row label-large ${isCurrent ? 'active' : ''} ${row.cycle ? 'cycle' : ''}`}
+              className={`tree-row ${isCurrent ? 'active' : ''} ${row.cycle ? 'cycle' : ''}`}
               style={{ '--level': row.level - 1 } as CSSProperties}
               title={row.cycle ? `${def.title} · 이 경로 위쪽에 이미 있는 화면` : `${def.title} · 바로 진입`}
               onClick={() => {
@@ -139,13 +139,13 @@ export function FlowTree({ manifest, current, onJump }: Props) {
                   setOpen(row.key, !row.expanded);
                 }}
               >
-                {row.expandable && <Icon name="chevron_right" />}
+                {row.expandable && <Icon name="chevron-right" size={12} />}
               </span>
               <span className="tree-label">{def.title}</span>
-              {row.level === 1 && def.entryPoint && <span className="badge label-small">{def.entryPoint}</span>}
+              {row.level === 1 && def.entryPoint && <span className="tag">{def.entryPoint}</span>}
               {row.cycle && (
                 <>
-                  <Icon name="redo" className="cycle-icon" />
+                  <Icon name="cycle" size={12} className="cycle-icon" />
                   <span className="sr-only">(이 경로 위쪽에 있음)</span>
                 </>
               )}
