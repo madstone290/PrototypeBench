@@ -493,11 +493,6 @@ code {
 .twisty:hover {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.status-icon {
-  font-size: 18px;
-  width: 18px;
-  height: 18px;
-}
 .tree-label {
   flex: 1;
   min-width: 0;

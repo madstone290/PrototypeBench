@@ -89,7 +89,6 @@ export function App() {
           <ScreenTree
             manifest={manifest}
             current={snapshot.screen}
-            visited={visited}
             onJump={jump}
             onRestart={() => {
               send({ type: 'restart' });

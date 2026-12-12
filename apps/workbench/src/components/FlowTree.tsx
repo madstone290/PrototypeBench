@@ -7,7 +7,6 @@ import { Icon } from './Icon';
 interface Props {
   manifest: Manifest;
   current: string | null;
-  visited: Set<string>;
   onJump: (screen: string) => void;
 }
 
@@ -15,7 +14,7 @@ interface Props {
  * IDE-explorer style tree: external entry points at the root, each screen
  * expanding into the screens it can move to.
  */
-export function FlowTree({ manifest, current, visited, onJump }: Props) {
+export function FlowTree({ manifest, current, onJump }: Props) {
   const screens = useMemo(() => screenMap(manifest), [manifest]);
   const roots = useMemo(() => entryPoints(manifest), [manifest]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(roots.map((s) => pathKey([s.id]))));
@@ -107,7 +106,6 @@ export function FlowTree({ manifest, current, visited, onJump }: Props) {
           const def = screens.get(row.id);
           if (!def) return null;
           const isCurrent = row.id === current;
-          const wasVisited = visited.has(row.id);
           return (
             <div
               key={row.key}
@@ -143,7 +141,6 @@ export function FlowTree({ manifest, current, visited, onJump }: Props) {
               >
                 {row.expandable && <Icon name="chevron_right" />}
               </span>
-              <Icon name={isCurrent ? 'radio_button_checked' : wasVisited ? 'check_circle' : 'radio_button_unchecked'} filled={isCurrent} className="status-icon" />
               <span className="tree-label">{def.title}</span>
               {row.level === 1 && def.entryPoint && <span className="badge label-small">{def.entryPoint}</span>}
               {row.cycle && (

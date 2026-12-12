@@ -6,7 +6,6 @@ import { Icon } from './Icon';
 interface Props {
   manifest: Manifest;
   current: string | null;
-  visited: Set<string>;
   onJump: (screen: string) => void;
   onRestart: () => void;
 }
@@ -18,7 +17,7 @@ const MODES: { id: Mode; label: string; icon: string }[] = [
   { id: 'flow', label: '이동 흐름', icon: 'account_tree' },
 ];
 
-export function ScreenTree({ manifest, current, visited, onJump, onRestart }: Props) {
+export function ScreenTree({ manifest, current, onJump, onRestart }: Props) {
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(MODE_KEY) === 'flow' ? 'flow' : 'groups'));
 
   return (
@@ -46,9 +45,9 @@ export function ScreenTree({ manifest, current, visited, onJump, onRestart }: Pr
       </div>
 
       {mode === 'groups' ? (
-        <GroupTree manifest={manifest} current={current} visited={visited} onJump={onJump} />
+        <GroupTree manifest={manifest} current={current} onJump={onJump} />
       ) : (
-        <FlowTree manifest={manifest} current={current} visited={visited} onJump={onJump} />
+        <FlowTree manifest={manifest} current={current} onJump={onJump} />
       )}
 
       <p className="drawer-hint body-small">
@@ -60,7 +59,7 @@ export function ScreenTree({ manifest, current, visited, onJump, onRestart }: Pr
   );
 }
 
-function GroupTree({ manifest, current, visited, onJump }: Omit<Props, 'onRestart'>) {
+function GroupTree({ manifest, current, onJump }: Omit<Props, 'onRestart'>) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (id: string) =>
     setCollapsed((prev) => {
@@ -85,7 +84,6 @@ function GroupTree({ manifest, current, visited, onJump }: Omit<Props, 'onRestar
         );
       }
       const isCurrent = node.id === current;
-      const wasVisited = visited.has(node.id);
       return (
         <li key={node.id}>
           <button
@@ -94,10 +92,8 @@ function GroupTree({ manifest, current, visited, onJump }: Omit<Props, 'onRestar
             title={node.description ? `${node.description} · 바로 진입` : '이 화면으로 바로 진입'}
             aria-current={isCurrent ? 'page' : undefined}
           >
-            <Icon name={isCurrent ? 'radio_button_checked' : wasVisited ? 'check_circle' : 'radio_button_unchecked'} filled={isCurrent} />
             <span className="drawer-label">{node.title}</span>
             {node.entryPoint && <span className="badge label-small">{node.entryPoint}</span>}
-            {wasVisited && !isCurrent && <span className="sr-only">(방문함)</span>}
           </button>
         </li>
       );
