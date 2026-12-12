@@ -1,0 +1,24 @@
+{
+  "name": "prototypebench",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n bench,demo -c blue,green \"npm run dev -w @prototypebench/workbench\" \"npm run dev -w @prototypebench/demo\"",
+    "build": "npm run build -w @prototypebench/workbench && npm run build -w @prototypebench/demo",
+    "typecheck": "tsc -p packages/sdk && tsc -p apps/workbench && tsc -p apps/demo",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

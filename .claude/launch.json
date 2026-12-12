@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@prototypebench/demo"],
+      "port": 5174
+    },
+    {
+      "name": "workbench",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@prototypebench/workbench"],
+      "port": 5173
+    }
+  ]
+}

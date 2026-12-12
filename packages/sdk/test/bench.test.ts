@@ -1,0 +1,210 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createBench, field, type BenchConfig, type FieldMap, type ToPrototype, type ToWorkbench, type Transport } from '../src';
+
+function fakeTransport() {
+  const sent: ToWorkbench[] = [];
+  let handler: ((m: ToPrototype) => void) | null = null;
+  const transport: Transport = {
+    post: (m) => sent.push(structuredClone(m)),
+    listen: (h) => {
+      handler = h;
+      return () => (handler = null);
+    },
+  };
+  return {
+    transport,
+    sent,
+    send: (m: ToPrototype) => handler?.(m),
+    last: () => sent[sent.length - 1],
+  };
+}
+
+const global = {
+  loggedIn: field.boolean('로그인'),
+  cart: field.json<string[]>('장바구니', []),
+} satisfies FieldMap;
+
+function config(navigate?: (s: string) => void): BenchConfig<typeof global> {
+  return {
+    app: { name: 'Test' },
+    entry: 'login',
+    global,
+    navigate,
+    captureClicks: false,
+    screens: [
+      { id: 'login', title: '로그인', state: { email: field.text('이메일') }, links: ['home'] },
+      {
+        id: 'shop',
+        title: '쇼핑',
+        children: [
+          { id: 'home', title: '홈', state: { loading: field.boolean('로딩') }, links: ['detail'] },
+          {
+            id: 'detail',
+            title: '상세',
+            state: { qty: field.number('수량', 1) },
+            enterWith: { loggedIn: true, cart: ['a'] },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe('manifest', () => {
+  it('builds a tree with groups and screen defaults', () => {
+    const bench = createBench(config(), { transport: null });
+    expect(bench.manifest.tree.map((n) => n.kind)).toEqual(['screen', 'group']);
+    expect(bench.getSnapshot()).toEqual({
+      screen: null,
+      global: { loggedIn: false, cart: [] },
+      screens: { login: { email: '' }, home: { loading: false }, detail: { qty: 1 } },
+    });
+  });
+
+  it('rejects links to undeclared screens', () => {
+    const bad = config();
+    bad.screens.push({ id: 'x', title: 'X', links: ['nope'] });
+    expect(() => createBench(bad, { transport: null })).toThrow(/unknown screen "nope"/);
+  });
+
+  it('rejects enterWith keys that are not global values', () => {
+    const bad = config();
+    bad.screens.push({ id: 'x', title: 'X', enterWith: { nope: 1 } });
+    expect(() => createBench(bad, { transport: null })).toThrow(/unknown global value "nope"/);
+  });
+
+  it('rejects duplicate ids and a missing entry', () => {
+    const dup = config();
+    dup.screens.push({ id: 'home', title: 'again' });
+    expect(() => createBench(dup, { transport: null })).toThrow(/duplicate id "home"/);
+    expect(() => createBench({ ...config(), entry: 'nope' }, { transport: null })).toThrow(/entry screen/);
+  });
+});
+
+describe('talking to the workbench', () => {
+  it('says hello on start and on connect', () => {
+    const t = fakeTransport();
+    const bench = createBench(config(), { transport: t.transport });
+    bench.start();
+    t.send({ type: 'connect' });
+    expect(t.sent.map((m) => m.type)).toEqual(['hello', 'hello']);
+  });
+
+  it('reports in-app navigation and state changes with via "app"', () => {
+    const t = fakeTransport();
+    const navigate = vi.fn();
+    const bench = createBench(config(navigate), { transport: t.transport });
+    bench.start();
+
+    bench.go('login');
+    expect(navigate).toHaveBeenCalledWith('login');
+    expect(t.last()).toMatchObject({ type: 'snapshot', cause: { kind: 'navigate', screen: 'login', from: null, via: 'app' } });
+
+    bench.setScreenState('login', 'email', 'a@b.c');
+    expect(t.last()).toMatchObject({ cause: { kind: 'state', scope: 'screen', key: 'email', via: 'app' } });
+
+    bench.setGlobal('loggedIn', true);
+    expect(t.last()).toMatchObject({ snapshot: { global: { loggedIn: true } }, cause: { scope: 'global', via: 'app' } });
+  });
+
+  it('ignores router reports for the screen that is already current', () => {
+    const t = fakeTransport();
+    const bench = createBench(config(), { transport: t.transport });
+    bench.go('home');
+    const count = t.sent.length;
+    bench.reportScreen('home');
+    expect(t.sent.length).toBe(count);
+    bench.reportScreen('detail');
+    expect(t.last()).toMatchObject({ cause: { kind: 'navigate', screen: 'detail', from: 'home' } });
+  });
+
+  it('applies workbench set commands and notifies subscribers', () => {
+    const t = fakeTransport();
+    const bench = createBench(config(), { transport: t.transport });
+    bench.start();
+    const listener = vi.fn();
+    bench.subscribe(listener);
+
+    t.send({ type: 'set', scope: 'screen', screen: 'home', key: 'loading', value: true });
+    expect(bench.screenState('home')).toEqual({ loading: true });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(t.last()).toMatchObject({ cause: { kind: 'state', via: 'workbench' } });
+
+    t.send({ type: 'set', scope: 'global', key: 'loggedIn', value: true });
+    expect(bench.global('loggedIn')).toBe(true);
+  });
+
+  it('skips changes that keep the same value', () => {
+    const t = fakeTransport();
+    const bench = createBench(config(), { transport: t.transport });
+    bench.setGlobal('cart', []);
+    bench.setScreenState('detail', 'qty', 1);
+    expect(t.sent).toHaveLength(0);
+  });
+
+  it('jump resets the screen to defaults and applies enterWith', () => {
+    const t = fakeTransport();
+    const navigate = vi.fn();
+    const bench = createBench(config(navigate), { transport: t.transport });
+    bench.start();
+    bench.setScreenState('detail', 'qty', 5);
+
+    t.send({ type: 'jump', screen: 'detail' });
+
+    expect(bench.getSnapshot()).toMatchObject({
+      screen: 'detail',
+      global: { loggedIn: true, cart: ['a'] },
+      screens: { detail: { qty: 1 } },
+    });
+    expect(navigate).toHaveBeenLastCalledWith('detail');
+    expect(t.last()).toMatchObject({ cause: { kind: 'navigate', via: 'workbench', jump: true } });
+  });
+
+  it('restore brings back an earlier snapshot and restart goes back to the entry', () => {
+    const t = fakeTransport();
+    const navigate = vi.fn();
+    const bench = createBench(config(navigate), { transport: t.transport });
+    bench.start();
+    bench.go('home');
+    bench.setScreenState('home', 'loading', true);
+    const saved = structuredClone(bench.getSnapshot());
+    bench.go('detail');
+    bench.setGlobal('loggedIn', true);
+
+    t.send({ type: 'restore', snapshot: saved });
+    expect(bench.getSnapshot()).toEqual(saved);
+    expect(navigate).toHaveBeenLastCalledWith('home');
+
+    t.send({ type: 'restart' });
+    expect(bench.getSnapshot().screen).toBe('login');
+    expect(bench.screenState('home')).toEqual({ loading: false });
+    expect(t.last()).toMatchObject({ cause: { kind: 'restart' } });
+  });
+
+  it('reset-screen puts one screen back to its defaults', () => {
+    const t = fakeTransport();
+    const bench = createBench(config(), { transport: t.transport });
+    bench.start();
+    bench.setScreenState('detail', 'qty', 3);
+    bench.setGlobal('loggedIn', true);
+    t.send({ type: 'reset-screen', screen: 'detail' });
+    expect(bench.screenState('detail')).toEqual({ qty: 1 });
+    expect(bench.global('loggedIn')).toBe(true);
+  });
+
+  it('records actions with the current screen', () => {
+    const t = fakeTransport();
+    const bench = createBench(config(), { transport: t.transport });
+    bench.go('home');
+    bench.action('담기');
+    expect(t.last()).toEqual({ type: 'action', label: '담기', screen: 'home' });
+  });
+
+  it('works standalone without a transport', () => {
+    const bench = createBench(config(), { transport: null });
+    expect(bench.embedded).toBe(false);
+    bench.start();
+    bench.go('home');
+    expect(bench.getSnapshot().screen).toBe('home');
+  });
+});
