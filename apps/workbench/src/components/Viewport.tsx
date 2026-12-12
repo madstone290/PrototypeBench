@@ -11,18 +11,24 @@ export const DEVICES: { id: string; label: string; icon: IconName; width: number
 
 export type DeviceId = 'phone' | 'tablet' | 'desktop' | 'fill';
 
+/** "fit" shrinks the device to the canvas; a number is a fixed scale and the canvas scrolls. */
+export type Zoom = 'fit' | 0.5 | 0.75 | 1;
+export const ZOOMS: Zoom[] = ['fit', 0.5, 0.75, 1];
+
 interface Props {
   url: string;
   frameKey: string;
   iframeRef: RefObject<HTMLIFrameElement | null>;
   onFrameLoad: () => void;
   device: DeviceId;
+  zoom: Zoom;
   status: Status;
+  error: string | null;
 }
 
 const MARGIN = 48;
 
-export function Viewport({ url, frameKey, iframeRef, onFrameLoad, device, status }: Props) {
+export function Viewport({ url, frameKey, iframeRef, onFrameLoad, device, zoom, status, error }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState({ w: 0, h: 0 });
 
@@ -39,10 +45,11 @@ export function Viewport({ url, frameKey, iframeRef, onFrameLoad, device, status
 
   const spec = DEVICES.find((d) => d.id === device) ?? DEVICES[0]!;
   const fill = spec.id === 'fill';
-  const scale = fill || stage.w === 0 ? 1 : Math.min(1, (stage.w - MARGIN) / spec.width, (stage.h - MARGIN) / spec.height);
+  const fitScale = stage.w === 0 ? 1 : Math.min(1, (stage.w - MARGIN) / spec.width, (stage.h - MARGIN) / spec.height);
+  const scale = fill ? 1 : zoom === 'fit' ? fitScale : zoom;
 
   return (
-    <div className="stage" ref={stageRef}>
+    <div className={`stage ${fill ? 'stage-fill' : ''}`} ref={stageRef}>
       <div className={`device device-${spec.id}`} style={fill ? undefined : { width: spec.width * scale, height: spec.height * scale }}>
         <iframe
           key={frameKey}
@@ -66,6 +73,16 @@ export function Viewport({ url, frameKey, iframeRef, onFrameLoad, device, status
             <p>
               주소가 맞는지, 프로토타입 서버가 켜져 있는지, 프로토타입에서 <code>bench.start()</code>를 호출했는지 확인하세요.
             </p>
+            <code className="callout-url">{url}</code>
+          </div>
+        </div>
+      )}
+      {status === 'error' && (
+        <div className="callout callout-error" role="alert">
+          <Icon name="warning" />
+          <div>
+            <strong>어댑터 선언에 문제가 있어 시작하지 못했습니다</strong>
+            <p className="callout-error-text">{error}</p>
             <code className="callout-url">{url}</code>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBench, type Manifest } from '@prototypebench/sdk';
-import { entryPoints, pathKey, revealKeys, shortestPath, visibleRows } from './navTree';
+import { entryPoints, nextActivePath, pathKey, pathOf, revealKeys, shortestPath, visibleRows } from './navTree';
 
 // login → home → (detail, cart);  detail → cart;  cart → home (cycle);  push → cart;  orphan
 const manifest: Manifest = createBench(
@@ -64,5 +64,16 @@ describe('move flow tree', () => {
     expect(shortestPath(manifest, 'orphan')).toBeNull();
     expect(revealKeys(manifest, 'detail')).toEqual([pathKey(['login']), pathKey(['login', 'home'])]);
     expect(revealKeys(manifest, 'login')).toEqual([]);
+  });
+});
+
+describe('active path', () => {
+  it('extends along links, goes back up for screens on the path, else takes the shortest path', () => {
+    expect(nextActivePath(manifest, ['push'], 'cart')).toEqual(['push', 'cart']);
+    expect(nextActivePath(manifest, ['push', 'cart'], 'home')).toEqual(['push', 'cart', 'home']);
+    expect(nextActivePath(manifest, ['login', 'home', 'cart'], 'home')).toEqual(['login', 'home']);
+    expect(nextActivePath(manifest, ['login', 'home'], 'push')).toEqual(['push']);
+    expect(nextActivePath(manifest, null, 'detail')).toEqual(['login', 'home', 'detail']);
+    expect(pathOf(pathKey(['a', 'b']))).toEqual(['a', 'b']);
   });
 });

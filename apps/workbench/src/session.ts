@@ -1,7 +1,15 @@
-import type { Cause, Manifest, Snapshot, ToWorkbench } from '@prototypebench/sdk';
+import { flattenScreens, type Cause, type Manifest, type Snapshot, type ToWorkbench } from '@prototypebench/sdk';
+
+/** Which history entry a "go back" returned to. */
+export interface RestoreTarget {
+  id: number;
+  time: number;
+  screen: string | null;
+}
 
 export type HistoryEvent =
-  | Cause
+  | Exclude<Cause, { kind: 'restore' }>
+  | { kind: 'restore'; target?: RestoreTarget }
   | { kind: 'connect' }
   | { kind: 'reload' }
   | { kind: 'action'; label: string };
@@ -14,37 +22,68 @@ export interface HistoryEntry {
   snapshot: Snapshot;
 }
 
-export type Status = 'loading' | 'connected' | 'timeout';
+export type Status = 'loading' | 'connected' | 'timeout' | 'error';
 
 export interface Session {
+  /** The prototype address this session belongs to. */
+  owner: string | null;
   status: Status;
+  /** Why the adapter could not start, when status is 'error'. */
+  error: string | null;
   manifest: Manifest | null;
   snapshot: Snapshot | null;
+  history: HistoryEntry[];
+  nextId: number;
+  /** Warnings the adapter sent while running (declaration warnings live in the manifest). */
+  runtimeWarnings: string[];
+  /** A "go back" the workbench asked for and the prototype has not confirmed yet. */
+  pendingRestore: RestoreTarget | null;
+}
+
+/** History kept for a prototype address across reloads and switching. */
+export interface KeptHistory {
   history: HistoryEntry[];
   nextId: number;
 }
 
 export type SessionAction =
-  | { type: 'load' }
+  | { type: 'load'; owner: string; keep?: KeptHistory }
   | { type: 'timeout' }
   | { type: 'clear-history' }
+  | { type: 'restore-request'; entry: HistoryEntry }
   | { type: 'message'; message: ToWorkbench; time: number };
 
 /** Typing in a field sends a change per keystroke; merge those into one entry. */
 export const MERGE_WINDOW_MS = 1500;
+/** A value the prototype sets right after moving belongs to that move, not a new entry. */
+export const ARRIVAL_WINDOW_MS = 800;
+/** Changes this soon after a click are its result: the click entry restores to them. */
+export const ACTION_SETTLE_MS = 500;
 
-export function initialSession(): Session {
-  return { status: 'loading', manifest: null, snapshot: null, history: [], nextId: 1 };
+export function initialSession(owner: string | null = null, keep?: KeptHistory): Session {
+  return {
+    owner,
+    status: 'loading',
+    error: null,
+    manifest: null,
+    snapshot: null,
+    history: keep?.history ?? [],
+    nextId: keep?.nextId ?? 1,
+    runtimeWarnings: [],
+    pendingRestore: null,
+  };
 }
 
 export function reduceSession(session: Session, action: SessionAction): Session {
   switch (action.type) {
     case 'load':
-      return initialSession();
+      return initialSession(action.owner, action.keep);
     case 'timeout':
       return session.status === 'loading' ? { ...session, status: 'timeout' } : session;
     case 'clear-history':
       return { ...session, history: [] };
+    case 'restore-request':
+      return { ...session, pendingRestore: { id: action.entry.id, time: action.entry.time, screen: action.entry.snapshot.screen } };
     case 'message':
       return onMessage(session, action.message, action.time);
   }
@@ -55,12 +94,13 @@ function onMessage(session: Session, message: ToWorkbench, time: number): Sessio
     case 'hello': {
       if (session.status === 'connected' && session.manifest) {
         // The SDK says hello on start and again when we connect: ignore the echo,
-        // but note a real reload of the prototype page.
-        if (sameJson(session.snapshot, message.snapshot)) return session;
+        // but note a real reload of the prototype page (state or declaration changed).
+        if (sameState(session.snapshot, message.snapshot) && sameJson(session.manifest, message.manifest)) return session;
         return push({ ...session, manifest: message.manifest, snapshot: message.snapshot }, { kind: 'reload' }, message.snapshot, time);
       }
+      // History kept from an earlier connection to this address carries on.
       return push(
-        { ...session, status: 'connected', manifest: message.manifest, snapshot: message.snapshot, history: [] },
+        { ...session, status: 'connected', error: null, manifest: message.manifest, snapshot: message.snapshot },
         { kind: 'connect' },
         message.snapshot,
         time,
@@ -70,17 +110,55 @@ function onMessage(session: Session, message: ToWorkbench, time: number): Sessio
       if (!session.manifest) return session;
       const next = { ...session, snapshot: message.snapshot };
       const last = session.history[session.history.length - 1];
+      if (message.cause.kind === 'restore') {
+        return push({ ...next, pendingRestore: null }, { kind: 'restore', ...(session.pendingRestore ? { target: session.pendingRestore } : {}) }, message.snapshot, time);
+      }
       if (last && canMerge(last, message.cause, time)) {
         const merged = { ...last, time, event: message.cause, snapshot: message.snapshot };
-        return { ...next, history: [...session.history.slice(0, -1), merged] };
+        return { ...next, history: settleAction([...session.history.slice(0, -1), merged], message.snapshot, time) };
       }
-      return push(next, message.cause, message.snapshot, time);
+      if (last && isArrival(last, message.cause, time)) {
+        return { ...next, history: settleAction([...session.history.slice(0, -1), { ...last, snapshot: message.snapshot }], message.snapshot, time) };
+      }
+      const pushed = push(next, message.cause, message.snapshot, time);
+      return { ...pushed, history: settleAction(pushed.history, message.snapshot, time) };
+    }
+    case 'extra': {
+      // The prototype changed something no declared value covers (a sheet opened…):
+      // the latest entry is what is on screen now.
+      if (!session.snapshot) return session;
+      const snapshot = { ...session.snapshot, extra: message.extra };
+      const last = session.history[session.history.length - 1];
+      const history = last ? [...session.history.slice(0, -1), { ...last, snapshot: { ...last.snapshot, extra: message.extra } }] : session.history;
+      return { ...session, snapshot, history: settleAction(history, snapshot, time) };
     }
     case 'action': {
       if (!session.manifest || !session.snapshot) return session;
       return push(session, { kind: 'action', label: message.label }, session.snapshot, time);
     }
+    case 'warning':
+      return session.runtimeWarnings.includes(message.message) ? session : { ...session, runtimeWarnings: [...session.runtimeWarnings, message.message] };
+    case 'error':
+      return { ...session, status: 'error', error: message.message };
   }
+}
+
+/**
+ * A click is recorded as the button is pressed, before its effect. Give the
+ * latest click entry the state its effect produced, so "go back" to the click
+ * shows what the click did.
+ */
+function settleAction(history: HistoryEntry[], snapshot: Snapshot, time: number): HistoryEntry[] {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const entry = history[i]!;
+    if (time - entry.time > ACTION_SETTLE_MS) return history;
+    if (entry.event.kind === 'action') {
+      const copy = [...history];
+      copy[i] = { ...entry, snapshot };
+      return copy;
+    }
+  }
+  return history;
 }
 
 function push(session: Session, event: HistoryEvent, snapshot: Snapshot, time: number): Session {
@@ -101,8 +179,27 @@ function canMerge(last: HistoryEntry, cause: Cause, time: number): boolean {
   );
 }
 
+/** The prototype setting a value of the screen it just moved to, as part of the move. */
+function isArrival(last: HistoryEntry, cause: Cause, time: number): boolean {
+  const prev = last.event;
+  return (
+    prev.kind === 'navigate' &&
+    cause.kind === 'state' &&
+    cause.via === 'app' &&
+    prev.via === 'app' &&
+    cause.scope === 'screen' &&
+    cause.screen === prev.screen &&
+    time - last.time < ARRIVAL_WINDOW_MS
+  );
+}
+
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Same declared state; adapter-owned `extra` may differ between two hellos. */
+function sameState(a: Snapshot | null, b: Snapshot | null): boolean {
+  return sameJson(a && { ...a, extra: undefined }, b && { ...b, extra: undefined });
 }
 
 // ---------------------------------------------------------------------------
@@ -124,4 +221,27 @@ export function traversedLinks(session: Session): Set<string> {
     if (event.kind === 'navigate' && !event.jump && event.from) links.add(`${event.from}->${event.screen}`);
   }
   return links;
+}
+
+/** Moves made in the prototype that the adapter did not declare as links ("from->to"). */
+export function undeclaredLinks(session: Session): Set<string> {
+  const out = new Set<string>();
+  if (!session.manifest) return out;
+  const links = new Map(flattenScreens(session.manifest.tree).map((s) => [s.id, s.links]));
+  for (const key of traversedLinks(session)) {
+    const [from, to] = key.split('->') as [string, string];
+    if (!links.get(from)?.includes(to)) out.add(key);
+  }
+  return out;
+}
+
+/** Declared links in the shape an adapter writes them, with observed moves added. */
+export function linksWithObserved(manifest: Manifest, observed: Set<string>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const s of flattenScreens(manifest.tree)) out[s.id] = [...s.links];
+  for (const key of observed) {
+    const [from, to] = key.split('->') as [string, string];
+    if (out[from] && !out[from].includes(to)) out[from].push(to);
+  }
+  return out;
 }

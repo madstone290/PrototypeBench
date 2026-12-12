@@ -176,7 +176,7 @@ function JsonControl({ id, value, onChange }: { id: string; value: unknown; onCh
             {error}
           </span>
         ) : (
-          <span className="json-hint">Ctrl+Enter로 적용</span>
+          <span className="json-hint">칸을 벗어나거나 Ctrl+Enter로 적용</span>
         )}
         <button className="btn small ghost" onClick={() => setDraft(pretty)}>
           취소
@@ -199,6 +199,11 @@ function JsonControl({ id, value, onChange }: { id: string; value: unknown; onCh
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) apply();
+        }}
+        onBlur={(e) => {
+          // Leaving the field applies it, unless the person is pressing 취소/적용.
+          const to = e.relatedTarget as Node | null;
+          if (dirty && !(to && e.currentTarget.parentElement?.contains(to))) apply();
         }}
         aria-invalid={error !== null}
         aria-describedby={error ? `${id}-error` : undefined}

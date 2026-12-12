@@ -26,7 +26,9 @@ const globalFields = {
     ],
     'basic',
   ),
-  cart: field.json<CartItem[]>('장바구니', [], { description: '[{ "menuId", "size": "S|M|L", "qty" }] 목록' }),
+  cart: field.json<CartItem[]>('장바구니', [], {
+    description: `[{ "menuId", "size": "S|M|L", "qty" }] 목록. menuId: ${MENU.map((m) => m.id).join(', ')}`,
+  }),
   networkError: field.boolean('네트워크 오류', false, { description: '켜면 로그인·메뉴 불러오기·결제가 실패합니다.' }),
   darkMode: field.boolean('다크 모드'),
 };
@@ -45,7 +47,7 @@ export const menuFields = {
   ),
   loading: field.boolean('불러오는 중'),
   showBanner: field.boolean('이벤트 배너', true),
-  soldOut: field.json<string[]>('품절 메뉴', [], { description: `품절 처리할 메뉴 ID 목록. 예: ["latte"]` }),
+  soldOut: field.json<string[]>('품절 메뉴', [], { description: `품절 처리할 메뉴 ID 목록. 쓸 수 있는 ID: ${MENU.map((m) => m.id).join(', ')}` }),
 };
 
 export const detailFields = {

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import type { Manifest } from '@prototypebench/sdk';
 import { screenMap } from '../describe';
-import { entryPoints, pathKey, revealKeys, visibleRows, type TreeRow } from '../navTree';
+import { entryPoints, nextActivePath, pathKey, pathOf, visibleRows, type TreeRow } from '../navTree';
 import { Icon } from './Icon';
 
 interface Props {
@@ -22,23 +22,30 @@ export function FlowTree({ manifest, current, onJump }: Props) {
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
-  // When the current screen changes and no open branch shows it, open the
-  // shortest path to it. Collapsing by hand afterwards is respected.
+  // "Where I am" follows the path actually walked, not just any row of the
+  // current screen. A row the person clicked wins for that jump.
+  const [activePath, setActivePath] = useState<string[] | null>(null);
+  const clickedPath = useRef<string[] | null>(null);
   useEffect(() => {
     if (!current) return;
-    setExpanded((prev) => {
-      if (visibleRows(manifest, prev).some((r) => r.id === current)) return prev;
-      const keys = revealKeys(manifest, current);
-      return keys.length > 0 ? new Set([...prev, ...keys]) : prev;
-    });
+    const clicked = clickedPath.current;
+    clickedPath.current = null;
+    setActivePath((prev) => (clicked && clicked[clicked.length - 1] === current ? clicked : nextActivePath(manifest, prev, current)));
   }, [current, manifest]);
+  const activeKey = activePath ? pathKey(activePath) : null;
 
+  // Open the branch down to the active row; collapsing by hand afterwards is respected.
   useEffect(() => {
-    if (!current) return;
-    const row = rows.find((r) => r.id === current);
-    if (row) rowRefs.current.get(row.key)?.scrollIntoView({ block: 'nearest' });
-    // Scroll only when the current screen changes, not on every expand.
-  }, [current]);
+    if (!activePath) return;
+    setExpanded((prev) => {
+      const keys = activePath.slice(0, -1).map((_, i) => pathKey(activePath.slice(0, i + 1)));
+      return keys.every((k) => prev.has(k)) ? prev : new Set([...prev, ...keys]);
+    });
+  }, [activeKey]);
+
+  useLayoutEffect(() => {
+    if (activeKey) rowRefs.current.get(activeKey)?.scrollIntoView({ block: 'nearest' });
+  }, [activeKey]);
 
   const setOpen = (key: string, open: boolean) =>
     setExpanded((prev) => {
@@ -86,9 +93,17 @@ export function FlowTree({ manifest, current, onJump }: Props) {
       case 'Enter':
       case ' ':
         handled();
-        onJump(row.id);
+        jumpFrom(row);
         break;
     }
+  };
+
+  /** Jump to a row's screen and make that row the active one. */
+  const jumpFrom = (row: TreeRow) => {
+    const path = pathOf(row.key);
+    if (row.id === current) setActivePath(path);
+    else clickedPath.current = path;
+    onJump(row.id);
   };
 
   const tabbable = rows.some((r) => r.key === focusKey) ? focusKey : (rows[0]?.key ?? null);
@@ -105,7 +120,9 @@ export function FlowTree({ manifest, current, onJump }: Props) {
         {rows.map((row, index) => {
           const def = screens.get(row.id);
           if (!def) return null;
-          const isCurrent = row.id === current;
+          const isActive = row.key === activeKey;
+          // Other rows of the current screen: the same screen reached another way.
+          const isSameScreen = !isActive && row.id === current;
           return (
             <div
               key={row.key}
@@ -118,14 +135,15 @@ export function FlowTree({ manifest, current, onJump }: Props) {
               aria-posinset={row.posinset}
               aria-setsize={row.setsize}
               aria-expanded={row.expandable ? row.expanded : undefined}
-              aria-selected={isCurrent}
+              aria-selected={isActive}
+              aria-current={isActive ? 'location' : undefined}
               tabIndex={row.key === tabbable ? 0 : -1}
-              className={`tree-row ${isCurrent ? 'active' : ''} ${row.cycle ? 'cycle' : ''}`}
+              className={`tree-row ${isActive ? 'active' : ''} ${isSameScreen ? 'same-screen' : ''} ${row.cycle ? 'cycle' : ''}`}
               style={{ '--level': row.level - 1 } as CSSProperties}
-              title={row.cycle ? `${def.title} · 이 경로 위쪽에 이미 있는 화면` : `${def.title} · 바로 진입`}
+              title={row.cycle ? '이 경로 위쪽에 이미 있는 화면' : isSameScreen ? '지금 화면이지만 다른 경로' : undefined}
               onClick={() => {
                 setFocusKey(row.key);
-                onJump(row.id);
+                jumpFrom(row);
               }}
               onKeyDown={(e) => onKeyDown(e, row, index)}
             >

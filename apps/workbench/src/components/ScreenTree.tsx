@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Manifest, ManifestNode, ManifestScreen } from '@prototypebench/sdk';
 import { FlowTree } from './FlowTree';
 import { Icon } from './Icon';
@@ -7,18 +7,32 @@ interface Props {
   manifest: Manifest;
   current: string | null;
   onJump: (screen: string) => void;
+  /** Set a value of a screen (search results for a sub-state use it after jumping). */
+  onSet: (screen: string, key: string, value: unknown) => void;
 }
 
 type Mode = 'groups' | 'flow';
 const MODE_KEY = 'prototypebench.treeMode';
 
-export function ScreenTree({ manifest, current, onJump }: Props) {
+interface Result {
+  screen: ManifestScreen;
+  path: string;
+  /** A select option of the screen whose label matched, e.g. a sub-state. */
+  option?: { key: string; value: string; label: string };
+}
+
+export function ScreenTree({ manifest, current, onJump, onSet }: Props) {
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(MODE_KEY) === 'flow' ? 'flow' : 'groups'));
   const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchScreens(manifest, query), [manifest, query]);
   const choose = (next: Mode) => {
     setMode(next);
     localStorage.setItem(MODE_KEY, next);
+  };
+  const open = (result: Result) => {
+    onJump(result.screen.id);
+    if (result.option) onSet(result.screen.id, result.option.key, result.option.value);
   };
 
   return (
@@ -26,44 +40,70 @@ export function ScreenTree({ manifest, current, onJump }: Props) {
       <div className="search">
         <Icon name="search" size={14} />
         <input
-          type="search"
-          placeholder="화면 찾기"
-          aria-label="화면 찾기"
+          ref={inputRef}
+          type="text"
+          placeholder="화면·상태 찾기"
+          aria-label="화면이나 상태 찾기"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && results[0]) onJump(results[0].screen.id);
+            if (e.key === 'Enter' && results[0]) open(results[0]);
             if (e.key === 'Escape') setQuery('');
           }}
         />
-      </div>
-
-      <div className="tree-head">
-        <span className="section-label">{query ? `검색 결과 ${results.length}` : mode === 'groups' ? '화면' : '이동 흐름'}</span>
-        {!query && (
-          <div className="toggle-group" role="group" aria-label="보기 방식">
-            <button className="icon-btn small" aria-pressed={mode === 'groups'} onClick={() => choose('groups')} aria-label="그룹별" title="그룹별">
-              <Icon name="folder" size={14} />
-            </button>
-            <button className="icon-btn small" aria-pressed={mode === 'flow'} onClick={() => choose('flow')} aria-label="이동 흐름" title="이동 흐름: 진입점부터 이동할 수 있는 화면을 펼쳐 봅니다">
-              <Icon name="flow" size={14} />
-            </button>
-          </div>
+        {query && (
+          <button
+            className="icon-btn small"
+            onClick={() => {
+              setQuery('');
+              inputRef.current?.focus();
+            }}
+            aria-label="검색어 지우기"
+            title="검색어 지우기 (Esc)"
+          >
+            <Icon name="close" size={13} />
+          </button>
         )}
       </div>
 
+      {!query && (
+        <div className="view-toggle" role="group" aria-label="보기 방식">
+          <button aria-pressed={mode === 'groups'} onClick={() => choose('groups')} title="어댑터에 선언한 그룹 순서대로">
+            <Icon name="folder" size={13} />
+            그룹별
+          </button>
+          <button aria-pressed={mode === 'flow'} onClick={() => choose('flow')} title="진입점부터 이동할 수 있는 화면을 펼쳐 봅니다">
+            <Icon name="flow" size={13} />
+            이동 흐름
+          </button>
+        </div>
+      )}
+
       {query ? (
-        <ul className="tree-list">
-          {results.map(({ screen, path }) => (
-            <li key={screen.id}>
-              <button className={`tree-item ${screen.id === current ? 'active' : ''}`} onClick={() => onJump(screen.id)} aria-current={screen.id === current ? 'page' : undefined}>
-                <span className="tree-label">{screen.title}</span>
-                <span className="tree-meta">{path}</span>
-              </button>
-            </li>
-          ))}
-          {results.length === 0 && <li className="empty">"{query}"와 맞는 화면이 없습니다.</li>}
-        </ul>
+        <>
+          <div className="tree-head">
+            <span className="section-label">검색 결과 {results.length}</span>
+          </div>
+          <ul className="tree-list">
+            {results.map((r) => (
+              <li key={`${r.screen.id}:${r.option?.key ?? ''}:${r.option?.value ?? ''}`}>
+                <button className={`tree-item search-item ${!r.option && r.screen.id === current ? 'active' : ''}`} onClick={() => open(r)}>
+                  <span className="tree-label">
+                    {r.screen.title}
+                    {r.option && (
+                      <>
+                        <span className="crumb-sep"> › </span>
+                        <mark>{r.option.label}</mark>
+                      </>
+                    )}
+                  </span>
+                  <span className="tree-meta">{r.path}</span>
+                </button>
+              </li>
+            ))}
+            {results.length === 0 && <li className="empty">"{query}"와 맞는 화면이나 상태가 없습니다.</li>}
+          </ul>
+        </>
       ) : mode === 'groups' ? (
         <GroupTree manifest={manifest} current={current} onJump={onJump} />
       ) : (
@@ -73,22 +113,36 @@ export function ScreenTree({ manifest, current, onJump }: Props) {
   );
 }
 
-function searchScreens(manifest: Manifest, query: string): { screen: ManifestScreen; path: string }[] {
+/** Screens whose name matches, then screens with a matching select option (sub-states). */
+function searchScreens(manifest: Manifest, query: string): Result[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const out: { screen: ManifestScreen; path: string }[] = [];
+  const screens: Result[] = [];
+  const options: Result[] = [];
   const walk = (nodes: ManifestNode[], path: string[]) => {
     for (const node of nodes) {
-      if (node.kind === 'group') walk(node.children, [...path, node.title]);
-      else if (node.title.toLowerCase().includes(q) || node.id.toLowerCase().includes(q)) out.push({ screen: node, path: path.join(' / ') });
+      if (node.kind === 'group') {
+        walk(node.children, [...path, node.title]);
+        continue;
+      }
+      const where = path.join(' / ');
+      if (node.title.toLowerCase().includes(q) || node.id.toLowerCase().includes(q)) screens.push({ screen: node, path: where });
+      for (const [key, spec] of Object.entries(node.fields)) {
+        if (spec.kind !== 'select') continue;
+        for (const o of spec.options) {
+          // Empty and "@…" values are adapter status markers, not states to open.
+          if (o.value !== '' && !o.value.startsWith('@') && o.label.toLowerCase().includes(q)) options.push({ screen: node, path: where, option: { key, value: o.value, label: o.label } });
+        }
+      }
     }
   };
   walk(manifest.tree, []);
-  return out;
+  return [...screens, ...options];
 }
 
-function GroupTree({ manifest, current, onJump }: Props) {
+function GroupTree({ manifest, current, onJump }: Omit<Props, 'onSet'>) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const toggle = (id: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -96,6 +150,11 @@ function GroupTree({ manifest, current, onJump }: Props) {
       else next.add(id);
       return next;
     });
+
+  // Keep the current screen in view when it changes and when this view opens.
+  useLayoutEffect(() => {
+    if (current) itemRefs.current.get(current)?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
 
   const render = (nodes: ManifestNode[], depth: number) =>
     nodes.map((node) => {
@@ -115,10 +174,14 @@ function GroupTree({ manifest, current, onJump }: Props) {
       return (
         <li key={node.id}>
           <button
+            ref={(el) => {
+              if (el) itemRefs.current.set(node.id, el);
+              else itemRefs.current.delete(node.id);
+            }}
             className={`tree-item ${isCurrent ? 'active' : ''}`}
             style={{ paddingLeft: 26 + Math.max(0, depth - 1) * 12 }}
             onClick={() => onJump(node.id)}
-            title={node.description ? `${node.description} · 바로 진입` : '이 화면으로 바로 진입'}
+            title={node.description}
             aria-current={isCurrent ? 'page' : undefined}
           >
             <span className="tree-label">{node.title}</span>

@@ -233,3 +233,64 @@ describe('talking to the workbench', () => {
     expect(bench.getSnapshot().screen).toBe('home');
   });
 });
+
+describe('adapter support', () => {
+  it('passes the cause of each change to subscribers', () => {
+    const bench = createBench(config(), { transport: fakeTransport().transport });
+    const causes: string[] = [];
+    bench.subscribe((cause) => causes.push(`${cause.kind}:${'via' in cause ? cause.via : '-'}`));
+    bench.go('home');
+    bench.setGlobal('loggedIn', true);
+    bench.jump('detail');
+    expect(causes).toEqual(['navigate:app', 'state:app', 'navigate:workbench']);
+  });
+
+  it('saves adapter state with every snapshot and on refresh', () => {
+    const t = fakeTransport();
+    let sheet = 'none';
+    const bench = createBench({ ...config(), persist: { save: () => ({ sheet }), load: () => undefined } }, { transport: t.transport });
+    bench.go('home');
+    expect(t.last()).toMatchObject({ snapshot: { extra: { sheet: 'none' } } });
+    sheet = 'open';
+    bench.refresh();
+    expect(t.last()).toEqual({ type: 'extra', extra: { sheet: 'open' } });
+    expect(bench.getSnapshot().extra).toEqual({ sheet: 'open' });
+  });
+
+  it('hands saved state to persist.load on restore instead of navigating', () => {
+    const t = fakeTransport();
+    const navigate = vi.fn();
+    const load = vi.fn();
+    const bench = createBench({ ...config(navigate), persist: { save: () => 'now', load } }, { transport: t.transport });
+    bench.start();
+    t.send({ type: 'restore', snapshot: { screen: 'home', global: {}, screens: {}, extra: 'then' } });
+    expect(load).toHaveBeenCalledWith('then', expect.objectContaining({ screen: 'home' }));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(t.last()).toMatchObject({ snapshot: { extra: 'then' }, cause: { kind: 'restore' } });
+  });
+
+  it('reports a broken declaration to the workbench before throwing', () => {
+    const t = fakeTransport();
+    expect(() => createBench({ ...config(), entry: 'nope' }, { transport: t.transport })).toThrow();
+    expect(t.sent).toEqual([{ type: 'error', message: expect.stringContaining('entry screen "nope"') }]);
+  });
+
+  it('lists declaration warnings: own, repeated links and unreachable screens', () => {
+    const cfg = config();
+    cfg.warnings = ['손으로 적은 경고'];
+    cfg.screens.push({ id: 'island', title: '섬', links: ['login', 'login'] });
+    const { warnings } = createBench(cfg, { transport: null }).manifest;
+    expect(warnings[0]).toBe('손으로 적은 경고');
+    expect(warnings.some((w) => w.includes('"island"') && w.includes('두 번'))).toBe(true);
+    expect(warnings.some((w) => w.includes('닿을 수 없는') && w.includes('island'))).toBe(true);
+  });
+
+  it('sends runtime warnings, e.g. for undeclared values', () => {
+    const t = fakeTransport();
+    const bench = createBench(config(), { transport: t.transport });
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    bench.setScreenState('home', 'nope', 1);
+    spy.mockRestore();
+    expect(t.last()).toEqual({ type: 'warning', message: expect.stringContaining('"nope"') });
+  });
+});

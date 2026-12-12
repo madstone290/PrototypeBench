@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { isEnvelope, wrap, type ToPrototype, type ToWorkbench } from '@prototypebench/sdk';
-import { initialSession, reduceSession } from './session';
+import { initialSession, reduceSession, type HistoryEntry } from './session';
+import { forgetHistory, loadHistory, saveHistory } from './historyStore';
 
 const CONNECT_TIMEOUT_MS = 5000;
 
@@ -15,14 +16,19 @@ function originOf(url: string): string {
 /** Owns the iframe connection: session state, the send function and reload. */
 export function usePrototype(url: string) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [session, dispatch] = useReducer(reduceSession, undefined, initialSession);
+  const [session, dispatch] = useReducer(reduceSession, null, () => initialSession());
   const [loadKey, setLoadKey] = useState(0);
 
   useEffect(() => {
-    dispatch({ type: 'load' });
+    // Keep this address's history across reloads and switching prototypes.
+    dispatch({ type: 'load', owner: url, keep: loadHistory(url) });
     const timer = window.setTimeout(() => dispatch({ type: 'timeout' }), CONNECT_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
   }, [url, loadKey]);
+
+  useEffect(() => {
+    if (session.owner === url) saveHistory(url, { history: session.history, nextId: session.nextId });
+  }, [url, session.owner, session.history, session.nextId]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -40,7 +46,17 @@ export function usePrototype(url: string) {
 
   const onFrameLoad = useCallback(() => send({ type: 'connect' }), [send]);
   const reload = useCallback(() => setLoadKey((k) => k + 1), []);
-  const clearHistory = useCallback(() => dispatch({ type: 'clear-history' }), []);
+  const clearHistory = useCallback(() => {
+    forgetHistory(url);
+    dispatch({ type: 'clear-history' });
+  }, [url]);
+  const restore = useCallback(
+    (entry: HistoryEntry) => {
+      dispatch({ type: 'restore-request', entry });
+      send({ type: 'restore', snapshot: entry.snapshot });
+    },
+    [send],
+  );
 
-  return { iframeRef, frameKey: `${url}#${loadKey}`, session, send, onFrameLoad, reload, clearHistory };
+  return { iframeRef, frameKey: `${url}#${loadKey}`, session, send, onFrameLoad, reload, clearHistory, restore };
 }

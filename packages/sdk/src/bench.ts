@@ -63,6 +63,20 @@ export interface BenchConfig<G extends FieldMap> {
   navigate?: (screen: string) => void;
   /** Record clicks on buttons and links in the workbench history. Default `true`. */
   captureClicks?: boolean;
+  /**
+   * Save and bring back state the declared values do not cover, so history
+   * "go back" restores exactly what was on screen. `save` must return
+   * structured-clone friendly data (no functions). When `load` is given, it
+   * replaces `navigate` for restores and must move the prototype itself.
+   */
+  persist?: { save: () => unknown; load: (data: unknown, snapshot: Snapshot) => void };
+  /** Problems the adapter found in its own declaration; listed in the workbench. */
+  warnings?: string[];
+  /**
+   * Origins allowed to drive the prototype. When omitted, the first origin
+   * that connects is the only one accepted afterwards.
+   */
+  allowedOrigins?: string[];
 }
 
 /** How the SDK talks to the workbench. The default uses `window.parent.postMessage`. */
@@ -87,15 +101,21 @@ export class Bench<G extends FieldMap = FieldMap> {
   private readonly config: BenchConfig<G>;
   private readonly screensById: Map<string, ManifestScreen>;
   private readonly transport: Transport | null;
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners = new Set<(cause: Cause) => void>();
   private snapshot: Snapshot;
   private stopFns: (() => void)[] = [];
 
   constructor(config: BenchConfig<G>, options: BenchOptions = {}) {
     this.config = config;
-    this.manifest = buildManifest(config);
+    this.transport = options.transport === undefined ? windowTransport(config.allowedOrigins) : options.transport;
+    try {
+      this.manifest = buildManifest(config);
+    } catch (error) {
+      // Tell the workbench why instead of leaving it waiting for a hello.
+      this.transport?.post({ type: 'error', message: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
     this.screensById = new Map(flattenScreens(this.manifest.tree).map((s) => [s.id, s]));
-    this.transport = options.transport === undefined ? windowTransport() : options.transport;
     this.embedded = this.transport !== null;
     this.snapshot = this.initialSnapshot(null);
   }
@@ -104,7 +124,8 @@ export class Bench<G extends FieldMap = FieldMap> {
 
   getSnapshot = (): Snapshot => this.snapshot;
 
-  subscribe = (listener: () => void): (() => void) => {
+  /** Called after every change with its cause (who changed what). */
+  subscribe = (listener: (cause: Cause) => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
@@ -147,6 +168,24 @@ export class Bench<G extends FieldMap = FieldMap> {
   /** Record a user action in the workbench history. */
   action(label: string): void {
     this.transport?.post({ type: 'action', label, screen: this.snapshot.screen });
+  }
+
+  /**
+   * Re-save the adapter state (`persist.save`) after the prototype changed
+   * something no declared value covers, such as opening a sheet. Call it after
+   * the prototype re-renders.
+   */
+  refresh(): void {
+    if (!this.config.persist) return;
+    const extra = this.saveExtra();
+    this.snapshot = { ...this.snapshot, extra };
+    this.transport?.post({ type: 'extra', extra });
+  }
+
+  /** Show a problem to the person using the workbench. */
+  warn(message: string): void {
+    console.warn(`[prototypebench] ${message}`);
+    this.transport?.post({ type: 'warning', message });
   }
 
   // -- lifecycle -----------------------------------------------------------
@@ -231,11 +270,11 @@ export class Bench<G extends FieldMap = FieldMap> {
       screens[id] = { ...base.screens[id], ...snapshot.screens[id] };
     }
     const screen = snapshot.screen && this.screensById.has(snapshot.screen) ? snapshot.screen : null;
-    this.commit(
-      { screen, global: { ...base.global, ...snapshot.global }, screens: structuredClone(screens) },
-      { kind: 'restore' },
-    );
-    if (screen) this.config.navigate?.(screen);
+    const next: Snapshot = { screen, global: { ...base.global, ...snapshot.global }, screens: structuredClone(screens) };
+    if (snapshot.extra !== undefined) next.extra = snapshot.extra;
+    this.commit(next, { kind: 'restore' }, false);
+    if (this.config.persist && snapshot.extra !== undefined) this.config.persist.load(snapshot.extra, next);
+    else if (screen) this.config.navigate?.(screen);
   }
 
   /** Back to the entry screen with every value at its default. */
@@ -248,7 +287,7 @@ export class Bench<G extends FieldMap = FieldMap> {
 
   private applyGlobal(key: string, value: unknown, via: Via): void {
     if (!(key in this.manifest.global)) {
-      console.warn(`[prototypebench] unknown global value "${key}"`);
+      this.warn(`선언하지 않은 전역 값 "${key}"을 바꾸려고 했어요.`);
       return;
     }
     if (isSame(this.snapshot.global[key], value)) return;
@@ -261,7 +300,7 @@ export class Bench<G extends FieldMap = FieldMap> {
   private applyScreen(screen: string, key: string, value: unknown, via: Via): void {
     const def = this.requireScreen(screen);
     if (!(key in def.fields)) {
-      console.warn(`[prototypebench] unknown value "${key}" on screen "${screen}"`);
+      this.warn(`화면 "${screen}"에 선언하지 않은 값 "${key}"을 바꾸려고 했어요.`);
       return;
     }
     const current = this.snapshot.screens[screen] ?? {};
@@ -278,12 +317,22 @@ export class Bench<G extends FieldMap = FieldMap> {
     this.commit({ ...this.snapshot, screen }, { kind: 'navigate', screen, from, via, jump });
   }
 
-  private commit(next: Snapshot, cause: Cause): void {
+  private commit(next: Snapshot, cause: Cause, saveExtra = true): void {
+    if (saveExtra && this.config.persist) next = { ...next, extra: this.saveExtra() };
     this.snapshot = next;
     // Post before notifying: a listener may change state again, and its newer
     // snapshot must reach the workbench after this one, not before it.
     this.transport?.post({ type: 'snapshot', snapshot: next, cause });
-    for (const listener of [...this.listeners]) listener();
+    for (const listener of [...this.listeners]) listener(cause);
+  }
+
+  private saveExtra(): unknown {
+    try {
+      return this.config.persist!.save();
+    } catch (error) {
+      this.warn(`persist.save()가 실패했어요: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
   }
 
   private sendHello(): void {
@@ -356,7 +405,31 @@ export function buildManifest<G extends FieldMap>(config: BenchConfig<G>): Manif
     }
   }
 
-  return { protocol: PROTOCOL_VERSION, app: config.app, entry: config.entry, global, tree };
+  return { protocol: PROTOCOL_VERSION, app: config.app, entry: config.entry, global, tree, warnings: [...(config.warnings ?? []), ...lintScreens(screens, config.entry)] };
+}
+
+/** Declaration smells that are not fatal: repeated links, screens no entry point reaches. */
+function lintScreens(screens: ManifestScreen[], entry: string): string[] {
+  const warnings: string[] = [];
+  const byId = new Map(screens.map((s) => [s.id, s]));
+  for (const s of screens) {
+    const dup = s.links.filter((l, i) => s.links.indexOf(l) !== i);
+    if (dup.length > 0) warnings.push(`화면 "${s.id}"의 links에 같은 화면이 두 번 있어요: ${[...new Set(dup)].join(', ')}`);
+  }
+  const roots = screens.filter((s) => s.id === entry || s.entryPoint !== undefined).map((s) => s.id);
+  const seen = new Set(roots);
+  const queue = [...roots];
+  while (queue.length > 0) {
+    for (const link of byId.get(queue.shift()!)?.links ?? []) {
+      if (!seen.has(link)) {
+        seen.add(link);
+        queue.push(link);
+      }
+    }
+  }
+  const unreachable = screens.filter((s) => !seen.has(s.id)).map((s) => s.id);
+  if (unreachable.length > 0) warnings.push(`진입점에서 링크로 닿을 수 없는 화면이 있어요: ${unreachable.join(', ')}. links나 entryPoint가 빠졌는지 확인하세요.`);
+  return warnings;
 }
 
 function isSame(a: unknown, b: unknown): boolean {
@@ -378,9 +451,18 @@ function clickLabel(target: EventTarget | null): string | null {
   return label.length > 40 ? `${label.slice(0, 39)}…` : label;
 }
 
-function windowTransport(): Transport | null {
+/**
+ * Messages only from the parent window. Commands are accepted from
+ * `allowedOrigins` when given; otherwise the first origin that connects is
+ * locked in and others are ignored.
+ */
+function windowTransport(allowedOrigins?: string[]): Transport | null {
   if (typeof window === 'undefined' || window.parent === window) return null;
   let targetOrigin = '*';
+  let lockedOrigin: string | null = null;
+  let warnedVersion = false;
+  const accepts = (origin: string) =>
+    allowedOrigins ? allowedOrigins.includes(origin) : lockedOrigin === null || origin === lockedOrigin;
   return {
     post(message) {
       window.parent.postMessage(wrap(message), targetOrigin);
@@ -388,7 +470,18 @@ function windowTransport(): Transport | null {
     listen(handler) {
       const onMessage = (event: MessageEvent) => {
         if (event.source !== window.parent || !isEnvelope(event.data)) return;
-        if (event.data.type === 'connect' && event.origin && event.origin !== 'null') targetOrigin = event.origin;
+        if (!accepts(event.origin)) {
+          console.warn(`[prototypebench] ignored a command from ${event.origin}`);
+          return;
+        }
+        if (event.data.protocol !== PROTOCOL_VERSION && !warnedVersion) {
+          warnedVersion = true;
+          console.warn(`[prototypebench] workbench protocol ${String(event.data.protocol)} differs from SDK protocol ${PROTOCOL_VERSION}`);
+        }
+        if (event.data.type === 'connect' && event.origin && event.origin !== 'null') {
+          lockedOrigin ??= event.origin;
+          targetOrigin = event.origin;
+        }
         handler(event.data as unknown as ToPrototype);
       };
       window.addEventListener('message', onMessage);

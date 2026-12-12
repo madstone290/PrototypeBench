@@ -2,6 +2,13 @@ import { flattenScreens, type FieldSpec, type Manifest, type ManifestScreen } fr
 import type { HistoryEvent } from './session';
 import type { IconName } from './components/Icon';
 
+const pad = (n: number) => String(n).padStart(2, '0');
+/** HH:MM:SS */
+export function clock(t: number): string {
+  const d = new Date(t);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 export function screenMap(manifest: Manifest): Map<string, ManifestScreen> {
   return new Map(flattenScreens(manifest.tree).map((s) => [s.id, s]));
 }
@@ -58,7 +65,13 @@ export function describeEvent(event: HistoryEvent, manifest: Manifest): Describe
     case 'screen-reset':
       return { tag: '초기화', icon: 'reset', tone: 'system', text: `${title(event.screen)} 값을 기본값으로`, via: '패널' };
     case 'restore':
-      return { tag: '되돌림', icon: 'undo', tone: 'system', text: '이전 지점으로 되돌아감', via: '패널' };
+      return {
+        tag: '되돌림',
+        icon: 'undo',
+        tone: 'system',
+        text: event.target ? `${clock(event.target.time)} 지점(${title(event.target.screen)})으로 되돌아감` : '이전 지점으로 되돌아감',
+        via: '패널',
+      };
     case 'restart':
       return { tag: '처음부터', icon: 'play', tone: 'system', text: `진입점(${title(manifest.entry)})부터 다시 시작`, via: '패널' };
   }

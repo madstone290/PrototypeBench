@@ -87,3 +87,26 @@ export function revealKeys(manifest: Manifest, target: string): string[] {
   if (!path) return [];
   return path.slice(0, -1).map((_, i) => pathKey(path.slice(0, i + 1)));
 }
+
+/** The screen ids along a node's path, root first. */
+export function pathOf(key: string): string[] {
+  return key.split(SEP);
+}
+
+/**
+ * The tree path that stands for "where I am" after the prototype moved to
+ * `current`, following the path actually walked: a move along a link extends
+ * the active path, a move to a screen already on it goes back up to that
+ * point, anything else (a jump, an unlinked move) falls back to the shortest
+ * path from an entry point.
+ */
+export function nextActivePath(manifest: Manifest, active: readonly string[] | null, current: string): string[] | null {
+  if (active && active.length > 0) {
+    const onPath = active.indexOf(current);
+    if (onPath >= 0) return active.slice(0, onPath + 1);
+    const last = active[active.length - 1]!;
+    const links = flattenScreens(manifest.tree).find((s) => s.id === last)?.links ?? [];
+    if (links.includes(current)) return [...active, current];
+  }
+  return shortestPath(manifest, current);
+}

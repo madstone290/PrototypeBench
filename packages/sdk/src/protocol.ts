@@ -94,6 +94,8 @@ export interface Manifest {
   entry: string;
   global: FieldMap;
   tree: ManifestNode[];
+  /** Problems found in the adapter declaration, shown to the person in the workbench. */
+  warnings: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -104,6 +106,11 @@ export interface Snapshot {
   screen: string | null;
   global: Values;
   screens: Record<string, Values>;
+  /**
+   * Adapter-owned state beyond the declared values (from `persist.save()`), so
+   * history "go back" can bring back exactly what was on screen.
+   */
+  extra?: unknown;
 }
 
 export type Scope = 'global' | 'screen';
@@ -126,7 +133,12 @@ export type Cause =
 export type ToWorkbench =
   | { type: 'hello'; manifest: Manifest; snapshot: Snapshot }
   | { type: 'snapshot'; snapshot: Snapshot; cause: Cause }
-  | { type: 'action'; label: string; screen: string | null };
+  | { type: 'action'; label: string; screen: string | null }
+  /** The adapter state changed without a declared value changing (e.g. a sheet opened). */
+  | { type: 'extra'; extra: unknown }
+  | { type: 'warning'; message: string }
+  /** The adapter could not start (e.g. a mistake in its declaration). */
+  | { type: 'error'; message: string };
 
 /** Workbench → prototype (SDK). */
 export type ToPrototype =
