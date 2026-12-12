@@ -31,6 +31,12 @@ export interface ScreenDef {
   links?: string[];
   /** Global values to apply when the workbench jumps straight here (e.g. `{ loggedIn: true }`). */
   enterWith?: Values;
+  /**
+   * Marks a screen people can open from outside the app besides the entry
+   * screen, such as a deep link or a push notification. `true`, or a short
+   * label saying how (e.g. `'푸시 알림'`).
+   */
+  entryPoint?: true | string;
 }
 
 export interface GroupDef {
@@ -330,6 +336,11 @@ export function buildManifest<G extends FieldMap>(config: BenchConfig<G>): Manif
         fields: node.state ?? {},
         links: node.links ?? [],
         enterWith: node.enterWith ?? {},
+        ...(node.id === config.entry
+          ? { entryPoint: typeof node.entryPoint === 'string' ? node.entryPoint : '앱 시작' }
+          : node.entryPoint
+            ? { entryPoint: node.entryPoint === true ? '외부 진입' : node.entryPoint }
+            : {}),
       };
     });
 

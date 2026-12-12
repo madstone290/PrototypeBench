@@ -401,6 +401,116 @@ code {
   color: var(--md-sys-color-on-surface-variant);
   padding: 16px 16px 0;
 }
+.segmented.drawer-modes {
+  display: flex;
+  width: 100%;
+  height: 40px;
+  margin-bottom: 8px;
+}
+.drawer-modes .segment {
+  flex: 1;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ---------- move-flow tree (IDE explorer style) ---------- */
+
+.flow-tree-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 16px;
+  height: 40px;
+}
+.nav-tree {
+  --indent: 16px;
+  --twisty-center: 22px;
+}
+.tree-row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding-left: calc(12px + var(--level) * var(--indent));
+  padding-right: 12px;
+  border-radius: var(--md-sys-shape-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  user-select: none;
+  /* Indent guides: one vertical line per ancestor level, under each parent's chevron. */
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--md-sys-color-outline-variant) 0 1px,
+    transparent 1px var(--indent)
+  );
+  background-repeat: no-repeat;
+  background-position: var(--twisty-center) 0;
+  background-size: calc(var(--level) * var(--indent)) 100%;
+}
+.tree-row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms linear;
+}
+.tree-row:hover::after {
+  opacity: 0.08;
+}
+.tree-row:focus-visible {
+  outline: 3px solid var(--md-sys-color-secondary);
+  outline-offset: -3px;
+}
+.tree-row.active {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+.tree-row.cycle .tree-label {
+  color: var(--md-sys-color-outline);
+}
+.twisty {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.twisty .icon {
+  transition: transform 150ms var(--md-sys-motion-standard);
+}
+.twisty.open .icon {
+  transform: rotate(90deg);
+}
+.twisty:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.status-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+.tree-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cycle-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--md-sys-color-outline);
+}
 
 /* ---------- tabs ---------- */
 

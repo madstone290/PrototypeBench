@@ -71,6 +71,12 @@ export interface ManifestScreen {
   links: string[];
   /** Global values applied when the workbench jumps straight to this screen. */
   enterWith: Values;
+  /**
+   * How people reach this screen from outside the app (a deep link, a push
+   * notification…). Set only on external entry points; the entry screen
+   * always counts as one.
+   */
+  entryPoint?: string;
 }
 
 export interface ManifestGroup {

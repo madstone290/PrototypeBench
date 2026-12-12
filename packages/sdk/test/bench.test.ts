@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createBench, field, type BenchConfig, type FieldMap, type ToPrototype, type ToWorkbench, type Transport } from '../src';
+import { createBench, field, flattenScreens, type BenchConfig, type FieldMap, type ToPrototype, type ToWorkbench, type Transport } from '../src';
 
 function fakeTransport() {
   const sent: ToWorkbench[] = [];
@@ -59,6 +59,14 @@ describe('manifest', () => {
       global: { loggedIn: false, cart: [] },
       screens: { login: { email: '' }, home: { loading: false }, detail: { qty: 1 } },
     });
+  });
+
+  it('marks the entry screen and declared external entry points', () => {
+    const cfg = config();
+    cfg.screens.push({ id: 'promo', title: '프로모션', entryPoint: '딥링크' }, { id: 'news', title: '소식', entryPoint: true });
+    const screens = flattenScreens(createBench(cfg, { transport: null }).manifest.tree);
+    const entry = Object.fromEntries(screens.map((s) => [s.id, s.entryPoint]));
+    expect(entry).toEqual({ login: '앱 시작', home: undefined, detail: undefined, promo: '딥링크', news: '외부 진입' });
   });
 
   it('rejects links to undeclared screens', () => {

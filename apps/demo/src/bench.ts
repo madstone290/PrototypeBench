@@ -124,11 +124,19 @@ export const bench = createBench({
       id: 'order',
       title: '주문',
       children: [
-        { id: 'menu', title: '메뉴', description: '카테고리별 메뉴 목록', state: menuFields, links: ['detail', 'cart', 'profile'], enterWith: loggedIn },
+        {
+          id: 'menu',
+          title: '메뉴',
+          description: '카테고리별 메뉴 목록',
+          state: menuFields,
+          links: ['detail', 'cart', 'profile'],
+          enterWith: loggedIn,
+          entryPoint: '자동 로그인',
+        },
         { id: 'detail', title: '메뉴 상세', description: '사이즈·수량 선택', state: detailFields, links: ['cart', 'menu'], enterWith: loggedIn },
         { id: 'cart', title: '장바구니', state: cartFields, links: ['checkout', 'menu'], enterWith: { ...loggedIn, cart: SAMPLE_CART } },
         { id: 'checkout', title: '결제', state: checkoutFields, links: ['complete', 'cart'], enterWith: { ...loggedIn, cart: SAMPLE_CART } },
-        { id: 'complete', title: '주문 완료', state: completeFields, links: ['menu'], enterWith: loggedIn },
+        { id: 'complete', title: '주문 완료', state: completeFields, links: ['menu'], enterWith: loggedIn, entryPoint: '푸시 알림' },
       ],
     },
     {
