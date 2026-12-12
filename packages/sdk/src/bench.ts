@@ -280,8 +280,10 @@ export class Bench<G extends FieldMap = FieldMap> {
 
   private commit(next: Snapshot, cause: Cause): void {
     this.snapshot = next;
-    for (const listener of [...this.listeners]) listener();
+    // Post before notifying: a listener may change state again, and its newer
+    // snapshot must reach the workbench after this one, not before it.
     this.transport?.post({ type: 'snapshot', snapshot: next, cause });
+    for (const listener of [...this.listeners]) listener();
   }
 
   private sendHello(): void {

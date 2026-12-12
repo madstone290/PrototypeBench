@@ -142,6 +142,23 @@ describe('talking to the workbench', () => {
     expect(bench.global('loggedIn')).toBe(true);
   });
 
+  it('posts changes a listener makes after the change that triggered them', () => {
+    const t = fakeTransport();
+    const bench = createBench(config(), { transport: t.transport });
+    bench.start();
+    bench.go('detail');
+    // An adapter that reacts to a logout by moving the app back to login.
+    bench.subscribe(() => {
+      if (!bench.global('loggedIn') && bench.getSnapshot().screen !== 'login') bench.go('login');
+    });
+    bench.setGlobal('loggedIn', true);
+    t.send({ type: 'set', scope: 'global', key: 'loggedIn', value: false });
+
+    const snapshots = t.sent.filter((m) => m.type === 'snapshot');
+    expect(snapshots.slice(-2).map((m) => m.cause.kind)).toEqual(['state', 'navigate']);
+    expect(t.last()).toMatchObject({ snapshot: { screen: 'login', global: { loggedIn: false } } });
+  });
+
   it('skips changes that keep the same value', () => {
     const t = fakeTransport();
     const bench = createBench(config(), { transport: t.transport });
