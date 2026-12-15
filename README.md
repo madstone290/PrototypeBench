@@ -13,8 +13,8 @@ npm install
 npm run dev
 ```
 
-- 워크벤치: http://localhost:5173
-- 데모 프로토타입(카페 주문 앱): http://localhost:5174
+- 워크벤치: http://localhost:5180
+- 데모 프로토타입(카페 주문 앱): http://localhost:5181
 
 워크벤치는 처음에 데모 프로토타입에 연결된다. 다른 프로토타입은 상단 주소 칸에 URL을 넣고 **연결**을 누른다.
 
@@ -131,4 +131,4 @@ apps/demo         데모 프로토타입 (카페 주문 앱)
 | `npm run typecheck` | 전체 타입 검사 |
 | `npm run build` | 워크벤치·데모 프로덕션 빌드 |
 
-워크벤치가 처음 열 프로토타입 주소는 `VITE_PROTOTYPE_URL` 환경 변수로 바꿀 수 있다(기본 `http://localhost:5174/`).
+워크벤치가 처음 열 프로토타입 주소는 `VITE_PROTOTYPE_URL` 환경 변수로 바꿀 수 있다(기본 `http://localhost:5181/`).

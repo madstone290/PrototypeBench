@@ -9,7 +9,7 @@ import { DEVICES, Viewport, ZOOMS, type DeviceId, type Zoom } from './components
 import { usePrototype } from './usePrototype';
 import { traversedLinks, undeclaredLinks, visitedScreens, type Status } from './session';
 
-const DEFAULT_URL = import.meta.env.VITE_PROTOTYPE_URL ?? 'http://localhost:5174/';
+const DEFAULT_URL = import.meta.env.VITE_PROTOTYPE_URL ?? 'http://localhost:5181/';
 const URL_KEY = 'prototypebench.url';
 const RECENT_KEY = 'prototypebench.recent';
 const DEVICE_KEY = 'prototypebench.device';
