@@ -38,7 +38,7 @@ export function describeEvent(event: HistoryEvent, manifest: Manifest): Describe
     case 'connect':
       return { tag: '연결', icon: 'link', tone: 'system', text: `${manifest.app.name}에 연결됨` };
     case 'reload':
-      return { tag: '다시 로드', icon: 'reload', tone: 'system', text: '프로토타입 페이지가 다시 로드됨' };
+      return { tag: '새로고침', icon: 'reload', tone: 'system', text: '프로토타입 페이지를 다시 불러옴' };
     case 'action':
       return { tag: '클릭', icon: 'click', tone: 'action', text: event.label, via: '앱' };
     case 'navigate':
@@ -73,6 +73,6 @@ export function describeEvent(event: HistoryEvent, manifest: Manifest): Describe
         via: '패널',
       };
     case 'restart':
-      return { tag: '처음부터', icon: 'play', tone: 'system', text: `진입점(${title(manifest.entry)})부터 다시 시작`, via: '패널' };
+      return { tag: '재시작', icon: 'restart', tone: 'system', text: `진입점(${title(manifest.entry)})부터 다시 시작`, via: '패널' };
   }
 }

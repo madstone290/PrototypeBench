@@ -18,10 +18,12 @@ export function usePrototype(url: string) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [session, dispatch] = useReducer(reduceSession, null, () => initialSession());
   const [loadKey, setLoadKey] = useState(0);
+  const lastLoadKey = useRef(loadKey);
 
   useEffect(() => {
     // Keep this address's history across reloads and switching prototypes.
-    dispatch({ type: 'load', owner: url, keep: loadHistory(url) });
+    dispatch({ type: 'load', owner: url, keep: loadHistory(url), reload: loadKey !== lastLoadKey.current });
+    lastLoadKey.current = loadKey;
     const timer = window.setTimeout(() => dispatch({ type: 'timeout' }), CONNECT_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
   }, [url, loadKey]);

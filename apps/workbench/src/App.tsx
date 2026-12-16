@@ -77,12 +77,14 @@ export function App() {
     setCenterTab('screen');
   };
 
+  // One button for both: an edited address connects, the same address loads again.
+  const nextUrl = urlDraft.trim();
+  const urlEdited = nextUrl !== url;
   const applyUrl = () => {
-    const next = urlDraft.trim();
-    if (!next) return;
-    localStorage.setItem(URL_KEY, next);
-    if (next === url) reload();
-    else setUrl(next);
+    if (!nextUrl) return;
+    localStorage.setItem(URL_KEY, nextUrl);
+    if (urlEdited) setUrl(nextUrl);
+    else reload();
   };
 
   return (
@@ -124,8 +126,12 @@ export function App() {
                 ))}
               </datalist>
             </div>
-            <button type="submit" className="btn small">
-              연결
+            <button
+              type="submit"
+              className="btn small"
+              title={urlEdited ? '입력한 주소의 프로토타입에 연결' : '프로토타입 페이지를 다시 불러옵니다. 수정한 코드가 반영되고 기록은 유지됩니다.'}
+            >
+              {urlEdited ? '연결' : '새로고침'}
             </button>
           </form>
         </header>
@@ -153,12 +159,14 @@ export function App() {
             </button>
           </div>
           <span className="toolbar-sep" aria-hidden />
-          <button className="btn ghost" onClick={restart} disabled={!ready} title="모든 값을 기본값으로 되돌리고 진입점부터 다시 시작">
-            <Icon name="play" size={14} />
-            처음부터
-          </button>
-          <button className="icon-btn" onClick={reload} aria-label="프로토타입 새로고침" title="프로토타입 새로고침 (기록은 유지)">
-            <Icon name="reload" />
+          <button
+            className="btn ghost"
+            onClick={restart}
+            disabled={!ready}
+            title="모든 값을 기본값으로 되돌리고 진입점부터 다시 시작합니다. 페이지는 다시 불러오지 않습니다."
+          >
+            <Icon name="restart" size={14} />
+            재시작
           </button>
           {view === 'screen' && (
             <>

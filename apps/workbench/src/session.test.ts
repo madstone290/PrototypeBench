@@ -38,6 +38,16 @@ describe('session', () => {
     expect(s.history.map((h) => h.event.kind)).toEqual(['connect', 'reload']);
   });
 
+  it('records the reload button as a reload, not a new connection', () => {
+    const before = connected();
+    const keep = { history: before.history, nextId: before.nextId };
+    const hello = { type: 'message', time: 1, message: { type: 'hello', manifest, snapshot: snap(null) } } as const;
+    const reloaded = reduceSession(reduceSession(before, { type: 'load', owner: 'x', keep, reload: true }), hello);
+    expect(reloaded.history.map((h) => h.event.kind)).toEqual(['connect', 'reload']);
+    const reconnected = reduceSession(reduceSession(reloaded, { type: 'load', owner: 'x', keep }), hello);
+    expect(reconnected.history.map((h) => h.event.kind)).toEqual(['connect', 'connect']);
+  });
+
   it('merges keystrokes on the same field within the merge window', () => {
     let s = connected();
     const type = (text: string, time: number) =>

@@ -467,6 +467,12 @@ textarea.input {
   gap: 4px;
   margin-top: 8px;
 }
+/* Same width for both labels, so the address field does not jump while typing. */
+.url-form .btn {
+  flex-shrink: 0;
+  justify-content: center;
+  min-width: 62px;
+}
 .toolbar > * {
   flex-shrink: 0;
 }

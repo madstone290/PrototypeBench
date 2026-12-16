@@ -28,6 +28,8 @@ export interface Session {
   /** The prototype address this session belongs to. */
   owner: string | null;
   status: Status;
+  /** Loading the same address again, not connecting to it for the first time. */
+  reloading: boolean;
   /** Why the adapter could not start, when status is 'error'. */
   error: string | null;
   manifest: Manifest | null;
@@ -47,7 +49,7 @@ export interface KeptHistory {
 }
 
 export type SessionAction =
-  | { type: 'load'; owner: string; keep?: KeptHistory }
+  | { type: 'load'; owner: string; keep?: KeptHistory; reload?: boolean }
   | { type: 'timeout' }
   | { type: 'clear-history' }
   | { type: 'restore-request'; entry: HistoryEntry }
@@ -64,6 +66,7 @@ export function initialSession(owner: string | null = null, keep?: KeptHistory):
   return {
     owner,
     status: 'loading',
+    reloading: false,
     error: null,
     manifest: null,
     snapshot: null,
@@ -77,7 +80,7 @@ export function initialSession(owner: string | null = null, keep?: KeptHistory):
 export function reduceSession(session: Session, action: SessionAction): Session {
   switch (action.type) {
     case 'load':
-      return initialSession(action.owner, action.keep);
+      return { ...initialSession(action.owner, action.keep), reloading: action.reload ?? false };
     case 'timeout':
       return session.status === 'loading' ? { ...session, status: 'timeout' } : session;
     case 'clear-history':
@@ -100,8 +103,8 @@ function onMessage(session: Session, message: ToWorkbench, time: number): Sessio
       }
       // History kept from an earlier connection to this address carries on.
       return push(
-        { ...session, status: 'connected', error: null, manifest: message.manifest, snapshot: message.snapshot },
-        { kind: 'connect' },
+        { ...session, status: 'connected', reloading: false, error: null, manifest: message.manifest, snapshot: message.snapshot },
+        { kind: session.reloading ? 'reload' : 'connect' },
         message.snapshot,
         time,
       );

@@ -30,7 +30,7 @@ export function SettingsPanel({ manifest, snapshot, send }: Props) {
           <h3 id="sec-screen">{screen?.title ?? '없음'}</h3>
           {screen?.description && <p>{screen.description}</p>}
         </div>
-        {!screen && <p className="empty">아직 화면이 없습니다. 처음부터 시작하거나 목록에서 화면을 고르세요.</p>}
+        {!screen && <p className="empty">아직 화면이 없습니다. 재시작을 누르거나 목록에서 화면을 고르세요.</p>}
         {screen && screenKeys.length === 0 && <p className="empty">이 화면에는 바꿀 수 있는 값이 없습니다.</p>}
         {screen &&
           screenKeys.map((key) => (
