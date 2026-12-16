@@ -74,7 +74,7 @@ export function ScreenTree({ manifest, current, onJump, onSet }: Props) {
           </button>
           <button aria-pressed={mode === 'flow'} onClick={() => choose('flow')} title="진입점부터 이동할 수 있는 화면을 펼쳐 봅니다">
             <Icon name="flow" size={13} />
-            이동 흐름
+            경로별
           </button>
         </div>
       )}
@@ -185,7 +185,12 @@ function GroupTree({ manifest, current, onJump }: Omit<Props, 'onSet'>) {
             aria-current={isCurrent ? 'page' : undefined}
           >
             <span className="tree-label">{node.title}</span>
-            {node.entryPoint && <span className="tag">{node.entryPoint}</span>}
+            {node.entryPoint && (
+              <span className="entry-mark" title={`외부 진입: ${node.entryPoint}`}>
+                <Icon name="login" size={13} />
+                <span className="sr-only">외부 진입: {node.entryPoint}</span>
+              </span>
+            )}
           </button>
         </li>
       );

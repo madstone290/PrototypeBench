@@ -116,12 +116,13 @@ export function FlowTree({ manifest, current, onJump }: Props) {
           <Icon name="collapse-all" size={14} />
         </button>
       </div>
-      <div role="tree" aria-label="이동 흐름" className="nav-tree">
+      <div role="tree" aria-label="경로별 화면" className="nav-tree">
         {rows.map((row, index) => {
           const def = screens.get(row.id);
           if (!def) return null;
           const isActive = row.key === activeKey;
-          // Other rows of the current screen: the same screen reached another way.
+          // Other rows of the current screen (reached another way) only say so on
+          // hover: one highlighted row keeps "where I am" in one place.
           const isSameScreen = !isActive && row.id === current;
           return (
             <div
@@ -138,7 +139,7 @@ export function FlowTree({ manifest, current, onJump }: Props) {
               aria-selected={isActive}
               aria-current={isActive ? 'location' : undefined}
               tabIndex={row.key === tabbable ? 0 : -1}
-              className={`tree-row ${isActive ? 'active' : ''} ${isSameScreen ? 'same-screen' : ''} ${row.cycle ? 'cycle' : ''}`}
+              className={`tree-row ${isActive ? 'active' : ''} ${row.cycle ? 'cycle' : ''}`}
               style={{ '--level': row.level - 1 } as CSSProperties}
               title={row.cycle ? '이 경로 위쪽에 이미 있는 화면' : isSameScreen ? '지금 화면이지만 다른 경로' : undefined}
               onClick={() => {

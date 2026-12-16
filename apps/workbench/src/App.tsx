@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ConnectionPanel } from './components/ConnectionPanel';
 import { ScreenTree } from './components/ScreenTree';
 import { SettingsPanel } from './components/SettingsPanel';
 import { HistoryPanel } from './components/HistoryPanel';
@@ -6,32 +7,19 @@ import { FlowView } from './components/FlowView';
 import { Icon } from './components/Icon';
 import { AdapterWarnings } from './components/AdapterWarnings';
 import { DEVICES, Viewport, ZOOMS, type DeviceId, type Zoom } from './components/Viewport';
+import { addRecent, parseRecent, type RecentPrototype } from './recent';
 import { usePrototype } from './usePrototype';
-import { traversedLinks, undeclaredLinks, visitedScreens, type Status } from './session';
+import { traversedLinks, undeclaredLinks, visitedScreens } from './session';
 
 const DEFAULT_URL = import.meta.env.VITE_PROTOTYPE_URL ?? 'http://localhost:5181/';
 const URL_KEY = 'prototypebench.url';
 const RECENT_KEY = 'prototypebench.recent';
 const DEVICE_KEY = 'prototypebench.device';
 const ZOOM_KEY = 'prototypebench.zoom';
-const MAX_RECENT = 6;
-
-const STATUS_LABEL: Record<Status, string> = { loading: '연결 중', connected: '연결됨', timeout: '응답 없음', error: '어댑터 오류' };
-
-function readRecent(): string[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown;
-    return Array.isArray(list) ? list.filter((u): u is string => typeof u === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 
 export function App() {
   const [url, setUrl] = useState(() => localStorage.getItem(URL_KEY) ?? DEFAULT_URL);
-  const [urlDraft, setUrlDraft] = useState(url);
-  const [recent, setRecent] = useState<string[]>(readRecent);
-  const urlInputRef = useRef<HTMLInputElement>(null);
+  const [recent, setRecent] = useState<RecentPrototype[]>(() => parseRecent(localStorage.getItem(RECENT_KEY)));
   const [device, setDevice] = useState<DeviceId>(() => (localStorage.getItem(DEVICE_KEY) as DeviceId | null) ?? 'phone');
   const [zoom, setZoom] = useState<Zoom>(() => (localStorage.getItem(ZOOM_KEY) as Zoom | null) ?? 'fit');
   const [centerTab, setCenterTab] = useState<'screen' | 'flow'>('screen');
@@ -47,26 +35,17 @@ export function App() {
   const view = ready ? centerTab : 'screen';
   const warnings = useMemo(() => [...(manifest?.warnings ?? []), ...session.runtimeWarnings], [manifest, session.runtimeWarnings]);
 
-  // Remember addresses that connected, newest first.
+  // Remember prototypes that connected, newest first. Right after the address
+  // changes the session still belongs to the previous one: wait for its own.
+  const appName = session.owner === url ? manifest?.app.name : undefined;
   useEffect(() => {
-    if (status !== 'connected') return;
+    if (status !== 'connected' || !appName) return;
     setRecent((prev) => {
-      const next = [url, ...prev.filter((u) => u !== url)].slice(0, MAX_RECENT);
+      const next = addRecent(prev, { url, name: appName });
       localStorage.setItem(RECENT_KEY, JSON.stringify(next));
       return next;
     });
-  }, [status, url]);
-
-  // Long addresses: show the end (the port and path tell prototypes apart).
-  const showUrlEnd = () => {
-    const el = urlInputRef.current;
-    if (el && document.activeElement !== el) el.scrollLeft = el.scrollWidth;
-  };
-  useEffect(() => {
-    // After layout (fonts, sidebar width) so the scroll width is final.
-    const frame = requestAnimationFrame(showUrlEnd);
-    return () => cancelAnimationFrame(frame);
-  }, [url, status]);
+  }, [status, url, appName]);
 
   const jump = (screen: string) => {
     send({ type: 'jump', screen });
@@ -77,14 +56,9 @@ export function App() {
     setCenterTab('screen');
   };
 
-  // One button for both: an edited address connects, the same address loads again.
-  const nextUrl = urlDraft.trim();
-  const urlEdited = nextUrl !== url;
-  const applyUrl = () => {
-    if (!nextUrl) return;
-    localStorage.setItem(URL_KEY, nextUrl);
-    if (urlEdited) setUrl(nextUrl);
-    else reload();
+  const connect = (next: string) => {
+    localStorage.setItem(URL_KEY, next);
+    setUrl(next);
   };
 
   return (
@@ -95,45 +69,7 @@ export function App() {
             <span className="brand-mark" aria-hidden />
             PrototypeBench
           </div>
-          <div className="project" title={manifest?.app.description}>
-            <span className="project-name">{manifest?.app.name ?? '연결된 프로토타입 없음'}</span>
-            <span className={`status status-${status}`} role="status">
-              {status === 'loading' ? <Icon name="loading" className="spin" size={12} /> : <span className={`dot dot-${status}`} aria-hidden />}
-              {STATUS_LABEL[status]}
-            </span>
-          </div>
-          <form
-            className="url-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              applyUrl();
-            }}
-          >
-            <div className="url-field" title={urlDraft}>
-              <Icon name="link" size={13} />
-              <input
-                ref={urlInputRef}
-                aria-label="프로토타입 주소"
-                list="recent-prototypes"
-                value={urlDraft}
-                onChange={(e) => setUrlDraft(e.target.value)}
-                onBlur={showUrlEnd}
-                spellCheck={false}
-              />
-              <datalist id="recent-prototypes">
-                {recent.map((u) => (
-                  <option key={u} value={u} />
-                ))}
-              </datalist>
-            </div>
-            <button
-              type="submit"
-              className="btn small"
-              title={urlEdited ? '입력한 주소의 프로토타입에 연결' : '프로토타입 페이지를 다시 불러옵니다. 수정한 코드가 반영되고 기록은 유지됩니다.'}
-            >
-              {urlEdited ? '연결' : '새로고침'}
-            </button>
-          </form>
+          <ConnectionPanel url={url} status={status} app={manifest?.app} recent={recent} onConnect={connect} onReload={reload} />
         </header>
         {ready ? (
           <ScreenTree
