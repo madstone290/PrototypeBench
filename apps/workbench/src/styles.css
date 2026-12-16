@@ -431,16 +431,45 @@ textarea.input {
   right: -6px;
   left: -6px;
   z-index: 2;
-  display: grid;
-  gap: 6px;
-  padding: 10px 9px 8px;
+  padding: 0 9px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--bg);
   box-shadow: var(--shadow-pop);
 }
-.connection-form > .btn {
+.connection-section {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0 8px;
+}
+.connection-section + .connection-section {
+  border-top: 1px solid var(--border);
+}
+.connection-section > .btn {
   justify-self: end;
+}
+.current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.current > .btn {
+  flex-shrink: 0;
+}
+.current-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+.current-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.current-text .recent-url {
+  max-width: none;
 }
 .connection-label {
   margin-bottom: -2px;
@@ -448,21 +477,23 @@ textarea.input {
   font-size: 12px;
   line-height: 16px;
 }
-.recent-label {
-  margin: 4px 0 -2px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
 .recent {
   margin: 0 -6px;
   padding: 0;
   list-style: none;
 }
-.recent button {
+.recent li {
+  position: relative;
   display: flex;
   align-items: center;
+  height: 26px;
+}
+.recent-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
   gap: 6px;
-  width: 100%;
+  min-width: 0;
   height: 26px;
   padding: 0 6px;
   border: none;
@@ -473,7 +504,54 @@ textarea.input {
   text-align: left;
   cursor: pointer;
 }
-.recent button:hover {
+.recent-pick:hover,
+.recent li:hover .recent-pick {
+  background: var(--bg-hover);
+}
+/* Shown on demand, over the end of the row; always shown where nothing can hover. */
+.recent-remove {
+  position: absolute;
+  right: 2px;
+  opacity: 0;
+}
+.recent li:hover .recent-remove,
+.recent li:focus-within .recent-remove {
+  opacity: 1;
+}
+.recent li:hover .recent-pick,
+.recent li:focus-within .recent-pick {
+  padding-right: 28px;
+}
+@media (hover: none) {
+  .recent-remove {
+    opacity: 1;
+  }
+  .recent-pick {
+    padding-right: 28px;
+  }
+}
+.recent-removed {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.recent-undo {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+.recent-undo:hover {
   background: var(--bg-hover);
 }
 .recent-name,
@@ -936,6 +1014,19 @@ textarea.input {
 }
 .stage > .device {
   margin: auto;
+}
+.stage-idle {
+  color: var(--text-2);
+  text-align: center;
+}
+.stage-idle > div {
+  margin: auto;
+}
+.stage-idle strong {
+  color: var(--text);
+}
+.stage-idle p {
+  margin: 4px 0 0;
 }
 .stage-fill {
   overflow: hidden;

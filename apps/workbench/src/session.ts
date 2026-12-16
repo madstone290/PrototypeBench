@@ -22,7 +22,8 @@ export interface HistoryEntry {
   snapshot: Snapshot;
 }
 
-export type Status = 'loading' | 'connected' | 'timeout' | 'error';
+/** `idle`: no address to connect to. */
+export type Status = 'idle' | 'loading' | 'connected' | 'timeout' | 'error';
 
 export interface Session {
   /** The prototype address this session belongs to. */
@@ -65,7 +66,7 @@ export const ACTION_SETTLE_MS = 500;
 export function initialSession(owner: string | null = null, keep?: KeptHistory): Session {
   return {
     owner,
-    status: 'loading',
+    status: owner === '' ? 'idle' : 'loading',
     reloading: false,
     error: null,
     manifest: null,

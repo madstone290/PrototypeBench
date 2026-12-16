@@ -1,28 +1,33 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { shortAddress, type RecentPrototype } from '../recent';
+import { normalizeAddress, shortAddress, type RecentPrototype } from '../recent';
 import { FOCUS_SETTLE_MS } from '../focusGuard';
 import type { Status } from '../session';
 import { Icon } from './Icon';
+import { RecentList } from './RecentList';
 
-const STATUS_LABEL: Record<Status, string> = { loading: '연결 중', connected: '연결됨', timeout: '응답 없음', error: '어댑터 오류' };
+const STATUS_LABEL: Record<Status, string> = { idle: '연결 안 됨', loading: '연결 중', connected: '연결됨', timeout: '응답 없음', error: '어댑터 오류' };
 
 interface Props {
+  /** Empty when nothing is connected. */
   url: string;
   status: Status;
   app?: { name: string; description?: string };
   recent: RecentPrototype[];
   onConnect: (url: string) => void;
+  onDisconnect: () => void;
   onReload: () => void;
+  onForget: (url: string) => void;
 }
 
 /**
  * Which prototype is open, with its address tucked away: the name row opens
- * a panel over the screen list with the address field and the recent list.
- * Opens by itself when connecting fails, closes once connected.
+ * a panel over the screen list with the current connection, a field for a new
+ * one and the recent list. Opens by itself when there is no connection, closes
+ * once connected.
  */
-export function ConnectionPanel({ url, status, app, recent, onConnect, onReload }: Props) {
+export function ConnectionPanel({ url, status, app, recent, onConnect, onDisconnect, onReload, onForget }: Props) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(url);
+  const [draft, setDraft] = useState('');
   const rootRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -32,14 +37,18 @@ export function ConnectionPanel({ url, status, app, recent, onConnect, onReload 
   // loading meanwhile must not close it under their hands.
   const inUse = useRef(false);
 
+  const failed = status === 'timeout' || status === 'error';
   useEffect(() => {
-    if (status === 'timeout' || status === 'error') setOpen(true);
+    if (failed || status === 'idle') setOpen(true);
+    // Often just a typo: offer the address to fix, unless another is being typed.
+    if (failed) setDraft((typed) => (inUse.current && typed.trim() ? typed : url));
     if (status === 'connected' && !inUse.current) setOpen(false);
   }, [status]);
-  useEffect(() => setDraft(url), [url, open]);
   useEffect(() => {
-    if (!open) inUse.current = false;
-  }, [open]);
+    if (open) return;
+    inUse.current = false;
+    if (status === 'connected') setDraft('');
+  }, [open, status]);
   useLayoutEffect(() => {
     if (open && focusOnOpen.current) inputRef.current?.select();
     focusOnOpen.current = false;
@@ -69,9 +78,10 @@ export function ConnectionPanel({ url, status, app, recent, onConnect, onReload 
     };
   }, [open]);
 
-  const next = draft.trim();
-  const edited = next !== '' && next !== url;
-  const name = app?.name ?? recent.find((r) => r.url === url)?.name ?? '프로토타입 없음';
+  const next = normalizeAddress(draft);
+  // The address in use can only be asked for again when it did not connect.
+  const canConnect = next !== '' && (next !== url || failed);
+  const name = url === '' ? '프로토타입 없음' : (app?.name ?? recent.find((r) => r.url === url)?.name ?? shortAddress(url));
 
   const toggle = () => {
     focusOnOpen.current = !open;
@@ -80,15 +90,14 @@ export function ConnectionPanel({ url, status, app, recent, onConnect, onReload 
   };
   const connect = (to: string) => {
     inUse.current = false;
-    onConnect(to);
+    if (to === url) onReload();
+    else onConnect(to);
   };
-  const pick = (picked: string) => {
-    if (picked !== url) connect(picked);
-    else if (status === 'connected') setOpen(false);
-    else {
-      inUse.current = false;
-      onReload();
-    }
+  const disconnect = () => {
+    // Given up before it connected: keep the address, it may only need fixing.
+    setDraft((typed) => typed.trim() || (status === 'connected' ? '' : url));
+    inputRef.current?.focus();
+    onDisconnect();
   };
 
   return (
@@ -118,49 +127,57 @@ export function ConnectionPanel({ url, status, app, recent, onConnect, onReload 
           {status === 'loading' ? <Icon name="loading" className="spin" size={12} /> : <span className={`dot dot-${status}`} aria-hidden />}
           {STATUS_LABEL[status]}
         </span>
-        <button className="btn small" onClick={onReload} title="프로토타입 페이지를 다시 불러옵니다. 수정한 코드가 반영되고 기록은 유지됩니다.">
-          새로고침
-        </button>
+        {status !== 'idle' && (
+          <button className="btn small" onClick={onReload} title="프로토타입 페이지를 다시 불러옵니다. 수정한 코드가 반영되고 기록은 유지됩니다.">
+            새로고침
+          </button>
+        )}
       </div>
 
       {open && (
-        <form
-          id="connection-form"
-          className="connection-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (edited) connect(next);
-          }}
-        >
-          <label className="connection-label" htmlFor="prototype-url">
-            프로토타입 주소
-          </label>
-          <div className="url-field" title={draft}>
-            <Icon name="link" size={13} />
-            <input ref={inputRef} id="prototype-url" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" spellCheck={false} />
-          </div>
-          <button type="submit" className="btn small primary" disabled={!edited}>
-            연결
-          </button>
-          {recent.length > 0 && (
-            <>
-              <span className="connection-label recent-label" id="recent-label">
-                최근
-              </span>
-              <ul className="recent" aria-labelledby="recent-label">
-                {recent.map((r) => (
-                  <li key={r.url}>
-                    <button type="button" onClick={() => pick(r.url)} aria-current={r.url === url ? 'true' : undefined} title={r.url}>
-                      <span className="recent-name">{r.name ?? shortAddress(r.url)}</span>
-                      {r.name && <span className="recent-url">{shortAddress(r.url)}</span>}
-                      {r.url === url && <Icon name="check" size={12} />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
+        <div id="connection-form" className="connection-form">
+          {url !== '' && (
+            <div className="connection-section">
+              <span className="connection-label">현재 연결</span>
+              <div className="current">
+                <div className="current-text" title={url}>
+                  <span className="current-name">{name}</span>
+                  {name !== shortAddress(url) && <span className="recent-url">{shortAddress(url)}</span>}
+                </div>
+                <button type="button" className="btn small" onClick={disconnect} title="히스토리와 최근 목록은 남습니다.">
+                  {status === 'loading' ? '취소' : '연결 끊기'}
+                </button>
+              </div>
+            </div>
           )}
-        </form>
+          <form
+            className="connection-section"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (canConnect) connect(next);
+            }}
+          >
+            <label className="connection-label" htmlFor="prototype-url">
+              새 연결
+            </label>
+            <div className="url-field" title={draft}>
+              <Icon name="link" size={13} />
+              <input
+                ref={inputRef}
+                id="prototype-url"
+                value={draft}
+                placeholder="localhost:5173"
+                onChange={(e) => setDraft(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+            <button type="submit" className="btn small primary" disabled={!canConnect}>
+              연결
+            </button>
+          </form>
+          <RecentList recent={recent} url={url} onPick={connect} onForget={onForget} focusFallback={() => inputRef.current?.focus()} />
+        </div>
       )}
     </section>
   );

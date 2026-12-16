@@ -30,6 +30,13 @@ describe('session', () => {
     expect(s.history.map((h) => h.event.kind)).toEqual(['connect']);
   });
 
+  it('has no connection without an address, and starts over when one is given', () => {
+    const idle = reduceSession(connected(), { type: 'load', owner: '' });
+    expect([idle.status, idle.manifest, idle.history]).toEqual(['idle', null, []]);
+    expect(reduceSession(idle, { type: 'timeout' }).status).toBe('idle');
+    expect(reduceSession(idle, { type: 'load', owner: 'http://a/' }).status).toBe('loading');
+  });
+
   it('ignores the duplicate hello but records a real reload', () => {
     let s = connected();
     s = reduceSession(s, { type: 'message', time: 1, message: { type: 'hello', manifest, snapshot: snap(null) } });

@@ -48,6 +48,17 @@ export function Viewport({ url, frameKey, iframeRef, onFrameLoad, device, zoom, 
   const fitScale = stage.w === 0 ? 1 : Math.min(1, (stage.w - MARGIN) / spec.width, (stage.h - MARGIN) / spec.height);
   const scale = fill ? 1 : zoom === 'fit' ? fitScale : zoom;
 
+  if (status === 'idle' || url === '') {
+    return (
+      <div className="stage stage-idle" ref={stageRef}>
+        <div>
+          <strong>연결된 프로토타입이 없습니다</strong>
+          <p>왼쪽에서 주소를 입력하거나 최근 목록에서 고르세요.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`stage ${fill ? 'stage-fill' : ''}`} ref={stageRef}>
       <div className={`device device-${spec.id}`} style={fill ? undefined : { width: spec.width * scale, height: spec.height * scale }}>

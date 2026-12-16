@@ -14,16 +14,23 @@ function originOf(url: string): string {
   }
 }
 
-/** Owns the iframe connection: session state, the send function and reload. */
+/**
+ * Owns the iframe connection: session state, the send function and reload.
+ * An empty address means no prototype is connected.
+ */
 export function usePrototype(url: string) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [session, dispatch] = useReducer(reduceSession, null, () => initialSession());
+  const [session, dispatch] = useReducer(reduceSession, null, () => initialSession(url === '' ? '' : null));
   const [loadKey, setLoadKey] = useState(0);
   const lastLoadKey = useRef(loadKey);
   const [focusGuard] = useState(() => createFocusGuard({ doc: document, win: window, iframe: () => iframeRef.current }));
   useEffect(() => focusGuard.attach(), [focusGuard]);
 
   useEffect(() => {
+    if (url === '') {
+      dispatch({ type: 'load', owner: '' });
+      return;
+    }
     // The first screen may take the focus while the page is still loading, before
     // `connect` is sent: guard from here on, until that command takes over.
     focusGuard.arm(CONNECT_TIMEOUT_MS);
@@ -35,7 +42,7 @@ export function usePrototype(url: string) {
   }, [url, loadKey, focusGuard]);
 
   useEffect(() => {
-    if (session.owner === url) saveHistory(url, { history: session.history, nextId: session.nextId });
+    if (url !== '' && session.owner === url) saveHistory(url, { history: session.history, nextId: session.nextId });
   }, [url, session.owner, session.history, session.nextId]);
 
   useEffect(() => {

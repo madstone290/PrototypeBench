@@ -7,7 +7,8 @@ import { FlowView } from './components/FlowView';
 import { Icon } from './components/Icon';
 import { AdapterWarnings } from './components/AdapterWarnings';
 import { DEVICES, Viewport, ZOOMS, type DeviceId, type Zoom } from './components/Viewport';
-import { addRecent, parseRecent, type RecentPrototype } from './recent';
+import { addRecent, parseRecent, removeRecent, type RecentPrototype } from './recent';
+import { forgetHistory } from './historyStore';
 import { usePrototype } from './usePrototype';
 import { traversedLinks, undeclaredLinks, visitedScreens } from './session';
 
@@ -18,6 +19,7 @@ const DEVICE_KEY = 'prototypebench.device';
 const ZOOM_KEY = 'prototypebench.zoom';
 
 export function App() {
+  // Empty after a person disconnected; that is remembered too.
   const [url, setUrl] = useState(() => localStorage.getItem(URL_KEY) ?? DEFAULT_URL);
   const [recent, setRecent] = useState<RecentPrototype[]>(() => parseRecent(localStorage.getItem(RECENT_KEY)));
   const [device, setDevice] = useState<DeviceId>(() => (localStorage.getItem(DEVICE_KEY) as DeviceId | null) ?? 'phone');
@@ -60,6 +62,13 @@ export function App() {
     localStorage.setItem(URL_KEY, next);
     setUrl(next);
   };
+  const forget = (gone: string) => {
+    forgetHistory(gone);
+    // Written right away: this also runs while the page is being closed.
+    const next = removeRecent(parseRecent(localStorage.getItem(RECENT_KEY)), gone);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    setRecent(next);
+  };
 
   return (
     <div className="app">
@@ -69,7 +78,16 @@ export function App() {
             <span className="brand-mark" aria-hidden />
             PrototypeBench
           </div>
-          <ConnectionPanel url={url} status={status} app={manifest?.app} recent={recent} onConnect={connect} onReload={reload} />
+          <ConnectionPanel
+            url={url}
+            status={status}
+            app={manifest?.app}
+            recent={recent}
+            onConnect={connect}
+            onDisconnect={() => connect('')}
+            onReload={reload}
+            onForget={forget}
+          />
         </header>
         {ready ? (
           <ScreenTree
