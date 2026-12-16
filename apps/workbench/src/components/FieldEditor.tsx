@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FieldSpec } from '@prototypebench/sdk';
 import { formatValue } from '../describe';
+import { FOCUS_SETTLE_MS } from '../focusGuard';
 import { Icon } from './Icon';
 
 interface Props {
@@ -104,20 +105,31 @@ type CommonProps = Pick<ControlProps, 'id' | 'disabled' | 'describedBy' | 'onCha
  * Keeps a local draft so the caret does not jump while the value makes its
  * round trip through the prototype; outside changes win when not editing.
  * A field that gets disabled while it has focus drops its draft (browsers do
- * not send blur then).
+ * not send blur then). Leaving puts the field back to the real value, but only
+ * once the focus has settled: a prototype that grabs the focus for a moment
+ * must not cost the letter just typed.
  */
 function useDraft<T>(value: T, disabled: boolean) {
   const [draft, setDraft] = useState(value);
   const editing = useRef(false);
+  const latest = useRef(value);
+  latest.current = value;
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
     if (disabled) editing.current = false;
     if (!editing.current) setDraft(value);
   }, [value, disabled]);
   const bind = {
-    onFocus: () => (editing.current = true),
+    onFocus: () => {
+      window.clearTimeout(timer.current);
+      editing.current = true;
+    },
     onBlur: () => {
-      editing.current = false;
-      setDraft(value);
+      timer.current = window.setTimeout(() => {
+        editing.current = false;
+        setDraft(latest.current);
+      }, FOCUS_SETTLE_MS);
     },
   };
   return [draft, setDraft, bind] as const;

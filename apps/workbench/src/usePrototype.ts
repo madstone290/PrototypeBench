@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { isEnvelope, wrap, type ToPrototype, type ToWorkbench } from '@prototypebench/sdk';
 import { initialSession, reduceSession, type HistoryEntry } from './session';
+import { createFocusGuard } from './focusGuard';
 import { forgetHistory, loadHistory, saveHistory } from './historyStore';
 
 const CONNECT_TIMEOUT_MS = 5000;
@@ -19,14 +20,19 @@ export function usePrototype(url: string) {
   const [session, dispatch] = useReducer(reduceSession, null, () => initialSession());
   const [loadKey, setLoadKey] = useState(0);
   const lastLoadKey = useRef(loadKey);
+  const [focusGuard] = useState(() => createFocusGuard({ doc: document, win: window, iframe: () => iframeRef.current }));
+  useEffect(() => focusGuard.attach(), [focusGuard]);
 
   useEffect(() => {
+    // The first screen may take the focus while the page is still loading, before
+    // `connect` is sent: guard from here on, until that command takes over.
+    focusGuard.arm(CONNECT_TIMEOUT_MS);
     // Keep this address's history across reloads and switching prototypes.
     dispatch({ type: 'load', owner: url, keep: loadHistory(url), reload: loadKey !== lastLoadKey.current });
     lastLoadKey.current = loadKey;
     const timer = window.setTimeout(() => dispatch({ type: 'timeout' }), CONNECT_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
-  }, [url, loadKey]);
+  }, [url, loadKey, focusGuard]);
 
   useEffect(() => {
     if (session.owner === url) saveHistory(url, { history: session.history, nextId: session.nextId });
@@ -42,8 +48,11 @@ export function usePrototype(url: string) {
   }, []);
 
   const send = useCallback(
-    (message: ToPrototype) => iframeRef.current?.contentWindow?.postMessage(wrap(message), originOf(url)),
-    [url],
+    (message: ToPrototype) => {
+      focusGuard.arm();
+      iframeRef.current?.contentWindow?.postMessage(wrap(message), originOf(url));
+    },
+    [url, focusGuard],
   );
 
   const onFrameLoad = useCallback(() => send({ type: 'connect' }), [send]);

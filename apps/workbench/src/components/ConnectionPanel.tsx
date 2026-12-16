@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { shortAddress, type RecentPrototype } from '../recent';
+import { FOCUS_SETTLE_MS } from '../focusGuard';
 import type { Status } from '../session';
 import { Icon } from './Icon';
 
@@ -27,12 +28,18 @@ export function ConnectionPanel({ url, status, app, recent, onConnect, onReload 
   const inputRef = useRef<HTMLInputElement>(null);
   // Only a person opening it moves the focus, not a failed connection.
   const focusOnOpen = useRef(false);
+  // Opened by a person who has not asked to connect yet: a page that finishes
+  // loading meanwhile must not close it under their hands.
+  const inUse = useRef(false);
 
   useEffect(() => {
     if (status === 'timeout' || status === 'error') setOpen(true);
-    if (status === 'connected') setOpen(false);
+    if (status === 'connected' && !inUse.current) setOpen(false);
   }, [status]);
   useEffect(() => setDraft(url), [url, open]);
+  useEffect(() => {
+    if (!open) inUse.current = false;
+  }, [open]);
   useLayoutEffect(() => {
     if (open && focusOnOpen.current) inputRef.current?.select();
     focusOnOpen.current = false;
@@ -46,14 +53,19 @@ export function ConnectionPanel({ url, status, app, recent, onConnect, onReload 
     const onPointerDown = (e: PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
+    // Looked at a moment later: the focus guard may have taken the focus back.
+    let timer = 0;
     const onBlur = () => {
-      if (document.activeElement instanceof HTMLIFrameElement) setOpen(false);
+      timer = window.setTimeout(() => {
+        if (document.activeElement instanceof HTMLIFrameElement) setOpen(false);
+      }, FOCUS_SETTLE_MS);
     };
     document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('blur', onBlur);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('blur', onBlur);
+      window.clearTimeout(timer);
     };
   }, [open]);
 
@@ -63,12 +75,20 @@ export function ConnectionPanel({ url, status, app, recent, onConnect, onReload 
 
   const toggle = () => {
     focusOnOpen.current = !open;
+    inUse.current = !open;
     setOpen(!open);
   };
+  const connect = (to: string) => {
+    inUse.current = false;
+    onConnect(to);
+  };
   const pick = (picked: string) => {
-    if (picked !== url) onConnect(picked);
+    if (picked !== url) connect(picked);
     else if (status === 'connected') setOpen(false);
-    else onReload();
+    else {
+      inUse.current = false;
+      onReload();
+    }
   };
 
   return (
@@ -109,7 +129,7 @@ export function ConnectionPanel({ url, status, app, recent, onConnect, onReload 
           className="connection-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (edited) onConnect(next);
+            if (edited) connect(next);
           }}
         >
           <label className="connection-label" htmlFor="prototype-url">
