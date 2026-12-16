@@ -55,7 +55,7 @@ describe('manifest', () => {
     const bench = createBench(config(), { transport: null });
     expect(bench.manifest.tree.map((n) => n.kind)).toEqual(['screen', 'group']);
     expect(bench.getSnapshot()).toEqual({
-      screen: null,
+      screen: 'login',
       global: { loggedIn: false, cart: [] },
       screens: { login: { email: '' }, home: { loading: false }, detail: { qty: 1 } },
     });

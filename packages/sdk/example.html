@@ -60,8 +60,8 @@
       $('[data-login]').onclick = () => bench.go('home');
       $('[data-logout]').onclick = () => bench.go('login');
 
-      // 5. 첫 화면을 알리고 워크벤치와 연결한다.
-      bench.reportScreen('login');
+      // 5. 처음 한 번 그리고 워크벤치와 연결한다.
+      render();
       bench.start();
     </script>
   </body>

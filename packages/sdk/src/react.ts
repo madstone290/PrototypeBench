@@ -1,14 +1,14 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { Bench } from './bench';
 import type { FieldMap, FieldValue, Snapshot, Values } from './protocol';
 
 /** The whole snapshot; re-renders on every change. */
-export function useBenchSnapshot(bench: Bench<FieldMap>): Snapshot {
+export function useBenchSnapshot<G extends FieldMap>(bench: Bench<G>): Snapshot {
   return useSyncExternalStore(bench.subscribe, bench.getSnapshot, bench.getSnapshot);
 }
 
 /** The screen the SDK considers current. */
-export function useCurrentScreen(bench: Bench<FieldMap>): string | null {
+export function useCurrentScreen<G extends FieldMap>(bench: Bench<G>): string | null {
   return useBenchSnapshot(bench).screen;
 }
 
@@ -26,11 +26,21 @@ export function useGlobal<G extends FieldMap, K extends keyof G & string>(
   return [value, set];
 }
 
-/** A screen's values and a setter for one of them. */
-export function useScreenState<V extends Values>(
-  bench: Bench<FieldMap>,
+export interface ScreenActions<V extends Values> {
+  /** Change several values as one step. */
+  patch: (values: Partial<V>) => void;
+  applyPreset: (preset: string) => void;
+}
+
+/**
+ * A screen's values, a setter for one of them, and ways to change several at
+ * once: `const [state, set, { patch, applyPreset }] = useScreenState<V>(bench, 'home')`.
+ */
+// `any`, so that naming only `V` still accepts a bench with its own global values.
+export function useScreenState<V extends Values, G extends FieldMap = any>(
+  bench: Bench<G>,
   screen: string,
-): [V, <K extends keyof V & string>(key: K, value: V[K]) => void] {
+): [V, <K extends keyof V & string>(key: K, value: V[K]) => void, ScreenActions<V>] {
   const state = useSyncExternalStore(
     bench.subscribe,
     () => bench.screenState<V>(screen),
@@ -40,5 +50,12 @@ export function useScreenState<V extends Values>(
     <K extends keyof V & string>(key: K, value: V[K]) => bench.setScreenState(screen, key, value),
     [bench, screen],
   );
-  return [state, set];
+  const actions = useMemo<ScreenActions<V>>(
+    () => ({
+      patch: (values) => bench.setScreenStates(screen, values),
+      applyPreset: (preset) => bench.applyPreset(screen, preset),
+    }),
+    [bench, screen],
+  );
+  return [state, set, actions];
 }

@@ -30,7 +30,7 @@ npm run release
 |---|---|
 | `PrototypeBench.html` | 워크벤치. 더블클릭으로 연다 |
 | `prototypebench-sdk.js` | HTML 프로토타입에 `<script>`로 넣는 SDK |
-| `prototypebench-sdk-0.1.0.tgz` | React·Vite 같은 빌드 프로젝트에 설치하는 SDK(React 훅, 타입 포함) |
+| `prototypebench-sdk-0.2.0.tgz` | React·Vite 같은 빌드 프로젝트에 설치하는 SDK(React 훅, 타입 포함) |
 | `example.html` | `prototypebench-sdk.js`를 쓰는 예제 |
 
 ### 워크벤치 (PrototypeBench.html)
@@ -50,14 +50,14 @@ Chrome이나 Edge에서 더블클릭으로 연다. 설치, Node, 서버, 인터�
   const { createBench, field } = PrototypeBench;
   const bench = createBench({ /* 화면과 값 선언 */ });
   bench.subscribe(render);      // 값이나 화면이 바뀌면 다시 그린다
-  bench.reportScreen('login');  // 첫 화면
+  render();                     // 처음 한 번 그린다(`entry` 화면에서 시작)
   bench.start();
 </script>
 ```
 
 ### 빌드 프로젝트 (React 등)
 ```powershell
-npm install C:\경로\prototypebench-sdk-0.1.0.tgz
+npm install C:\경로\prototypebench-sdk-0.2.0.tgz
 ```
 
 설치한 뒤에는 아래 [프로토타입 연결하기](#프로토타입-연결하기-어댑터)와 똑같이 `@prototypebench/sdk`와 `@prototypebench/sdk/react`에서 가져온다.
@@ -128,7 +128,7 @@ export const bench = createBench({
       ],
     },
   ],
-  navigate: (screen) => router.push(`/${screen}`),  // 앱 라우터로 이동
+  navigate: (screen) => router.push(`/${screen}`),  // 앱 라우터로 이동 (생략하면 SDK가 entry부터 현재 화면을 관리)
 });
 
 bench.start();
@@ -141,7 +141,7 @@ router.onChange((screen) => bench.reportScreen(screen));  // 앱 라우터가 �
 import { useGlobal, useScreenState } from '@prototypebench/sdk/react';
 
 const [loggedIn, setLoggedIn] = useGlobal(bench, 'loggedIn');
-const [state, set] = useScreenState<{ loading: boolean }>(bench, 'home');
+const [state, set, { patch, applyPreset }] = useScreenState<{ loading: boolean }>(bench, 'home');
 bench.go('home');           // 앱 안에서 화면 이동
 bench.action('결제 시도');   // 히스토리에 행동 기록 (버튼·링크 클릭은 자동 기록)
 ```
@@ -149,11 +149,38 @@ bench.action('결제 시도');   // 히스토리에 행동 기록 (버튼·링�
 - 클릭 기록의 이름은 `data-bench-action` → `aria-label` → 버튼 글자 순으로 정한다.
 - `persist: { save, load }`: 선언한 값 밖의 상태(시트, 입력 중인 값 등)를 저장·복원해 히스토리 되돌리기를 정확하게 한다. 화면이 다시 그려진 뒤 `bench.refresh()`를 부르면 최신 상태가 기록에 반영된다.
 - `fieldStates: (snapshot) => …`: 지금 상태에서 의미 없는 값을 패널에서 비활성화하거나 숨긴다. 아래 [값 비활성화와 숨기기](#값-비활성화와-숨기기) 참고.
+- `presets`: 화면마다 자주 보는 값 조합을 선언한다. 아래 [프리셋](#프리셋) 참고.
+- `bench.setScreenStates(screen, { … })`, `bench.go(screen, { preset, state, global })`: 여러 값, 또는 이동과 값을 한 번에 바꿔 기록 하나로 남긴다. 이미 그 화면이면 `go`의 값만 반영하고 `navigate`는 부르지 않는다. 히스토리에는 처음 달라진 값(프리셋을 골랐으면 프리셋) 하나가 적히고, 되돌리면 모두 함께 돌아간다.
+- `refreshOnResize`: 창 크기가 바뀌면 `fieldStates`를 다시 계산한다(기본 켜짐). 달라졌을 때만 보내고 기록은 남기지 않는다.
 - `bench.subscribe((cause) => …)`: 변경 원인(`cause.via`가 `'workbench'`면 패널에서 바꾼 값)을 받는다.
 - `warnings: string[]`, `bench.warn(message)`: 어댑터가 찾은 문제를 워크벤치에 보여 준다.
 - `allowedOrigins: string[]`: 프로토타입을 조종할 수 있는 워크벤치 주소. 지정하지 않으면 처음 연결한 주소만 받는다.
 - 선택 값 중 빈 값과 `@`로 시작하는 값은 상태 표시용으로 보고 검색에서 뺀다.
 - 워크벤치 밖에서 열면 SDK는 통신 없이 일반 상태 저장소로만 동작한다.
+
+### 프리셋
+값이 여러 개인 화면에서 자주 보는 조합을 한 번에 고르게 한다. 선언하면 화면 값 맨 앞에 **프리셋** 선택이 생긴다.
+
+```ts
+{
+  id: 'shelf', title: '내 책장',
+  state: {
+    list: field.select('목록 상태', ['filled', 'empty'], 'filled'),
+    view: field.select('보기 방식', ['grid', 'list'], 'grid'),
+  },
+  presets: [
+    { id: 'basic', label: '기본' },
+    { id: 'empty', label: '빈 책장', state: { list: 'empty' } },
+    { id: 'guest', label: '게스트 책장', state: { list: 'empty' }, global: { loggedIn: false } },
+  ],
+}
+```
+
+- 프리셋을 고르면(패널 또는 `bench.applyPreset('shelf', 'empty')`) `state`에 적은 값을 넣고 나머지 화면 값은 선언한 기본값으로 돌린다. `global`이 있으면 함께 바꾼다.
+- 값을 하나씩 바꾸면 화면 값이 일치하는 프리셋으로 선택이 따라가고, 일치하는 것이 없으면 **직접 조합**(`'@custom'`)이 된다. 화면 값이 같은 프리셋이 여러 개면 `global`까지 맞는 것을 고른다.
+- 첫 프리셋이 그 화면의 처음 상태다. 바로 진입하면 첫 프리셋의 `global`도 적용하고(`enterWith`보다 우선), **모두 기본값**은 화면 값만 되돌린다.
+- 현재 프리셋은 `bench.screenState('shelf').preset`에 있다. `preset`이라는 이름은 이 용도로 쓰므로 `state`에 따로 선언할 수 없다.
+- 중복 ID나 선언하지 않은 값·전역 값을 쓰면 시작할 때 오류로 알려 준다.
 
 ### 값 비활성화와 숨기기
 

@@ -21,6 +21,7 @@ import {
   type Values,
   type Via,
 } from './protocol';
+import { CUSTOM_PRESET, isSame, PRESET_KEY, ScreenPresets, withPresetField, type PresetDef } from './presets';
 
 // ---------------------------------------------------------------------------
 // Adapter configuration
@@ -32,6 +33,12 @@ export interface ScreenDef {
   description?: string;
   /** Values of this screen the workbench can change. */
   state?: FieldMap;
+  /**
+   * Combinations of those values to choose from in one go. Adds a `preset`
+   * value in front, which follows along when single values change. The first
+   * one is how the screen starts.
+   */
+  presets?: PresetDef[];
   /** Screens reachable from this one. */
   links?: string[];
   /** Global values to apply when the workbench jumps straight here (e.g. `{ loggedIn: true }`). */
@@ -68,8 +75,8 @@ export interface BenchConfig<G extends FieldMap> {
   screens: NodeDef[];
   /**
    * Move the prototype's own router to a screen. When omitted, the SDK keeps
-   * track of the current screen itself and the app renders from
-   * `getSnapshot().screen`.
+   * track of the current screen itself, starting on `entry`, and the app
+   * renders from `getSnapshot().screen`.
    */
   navigate?: (screen: string) => void;
   /** Record clicks on buttons and links in the workbench history. Default `true`. */
@@ -94,6 +101,11 @@ export interface BenchConfig<G extends FieldMap> {
    * ```
    */
   fieldStates?(snapshot: Snapshot & { global: FieldValues<NoInfer<G>> }): BenchFieldStates<NoInfer<G>> | undefined;
+  /**
+   * Work out `fieldStates` again when the window is resized, for fields that
+   * depend on the width. Default `true`; does nothing without `fieldStates`.
+   */
+  refreshOnResize?: boolean;
   /** Problems the adapter found in its own declaration; listed in the workbench. */
   warnings?: string[];
   /**
@@ -114,6 +126,15 @@ export interface BenchOptions {
   transport?: Transport | null;
 }
 
+/** What to change on the way to a screen. */
+export interface GoOptions {
+  /** A preset of that screen; the values below are applied on top of it. */
+  preset?: string;
+  /** Values of that screen. */
+  state?: Values;
+  global?: Values;
+}
+
 // ---------------------------------------------------------------------------
 // Bench
 // ---------------------------------------------------------------------------
@@ -124,6 +145,7 @@ export class Bench<G extends FieldMap = FieldMap> {
 
   private readonly config: BenchConfig<G>;
   private readonly screensById: Map<string, ManifestScreen>;
+  private readonly presetsById: Map<string, ScreenPresets>;
   private readonly transport: Transport | null;
   private readonly listeners = new Set<(cause: Cause) => void>();
   private snapshot: Snapshot;
@@ -142,8 +164,9 @@ export class Bench<G extends FieldMap = FieldMap> {
       throw error;
     }
     this.screensById = new Map(flattenScreens(this.manifest.tree).map((s) => [s.id, s]));
+    this.presetsById = presetsByScreen(config.screens);
     this.embedded = this.transport !== null;
-    this.snapshot = this.initialSnapshot(null);
+    this.snapshot = this.initialSnapshot(this.initialScreen());
   }
 
   // -- reading -------------------------------------------------------------
@@ -175,10 +198,31 @@ export class Bench<G extends FieldMap = FieldMap> {
     this.applyScreen(screen, key, value, 'app');
   }
 
-  /** Navigate inside the prototype (a button the user pressed, a redirect…). */
-  go(screen: string): void {
+  /** Change several values of a screen as one step. */
+  setScreenStates(screen: string, patch: Values): void {
     this.requireScreen(screen);
-    this.moveTo(screen, 'app', false);
+    this.change(screen, { state: patch }, 'app');
+  }
+
+  /** Choose one of the screen's presets, as the settings panel does. */
+  applyPreset(screen: string, preset: string): void {
+    this.applyScreen(screen, PRESET_KEY, preset, 'app');
+  }
+
+  /**
+   * Navigate inside the prototype (a button the user pressed, a redirect…),
+   * setting values along the way as part of the same step. On the screen that
+   * is already current, `options` only change the values.
+   */
+  go(screen: string, options?: GoOptions): void {
+    this.requireScreen(screen);
+    const from = this.snapshot.screen;
+    if (options && from === screen) {
+      this.change(screen, options, 'app');
+      return;
+    }
+    if (options) this.commit({ ...this.patched(screen, options).snapshot, screen }, { kind: 'navigate', screen, from, via: 'app', jump: false });
+    else this.moveTo(screen, 'app', false);
     this.config.navigate?.(screen);
   }
 
@@ -234,6 +278,11 @@ export class Bench<G extends FieldMap = FieldMap> {
         document.addEventListener('click', onClick, true);
         this.stopFns.push(() => document.removeEventListener('click', onClick, true));
       }
+      if (this.config.fieldStates && this.config.refreshOnResize !== false && typeof window !== 'undefined') {
+        const onResize = () => this.refreshFieldStates();
+        window.addEventListener('resize', onResize);
+        this.stopFns.push(() => window.removeEventListener('resize', onResize));
+      }
       this.sendHello();
     }
     return () => this.stop();
@@ -280,7 +329,7 @@ export class Bench<G extends FieldMap = FieldMap> {
     this.commit(
       {
         screen,
-        global: { ...this.snapshot.global, ...structuredClone(def.enterWith) },
+        global: { ...this.snapshot.global, ...structuredClone({ ...def.enterWith, ...this.firstPreset(def)?.global }) },
         screens: { ...this.snapshot.screens, [screen]: defaultsOf(def.fields) },
       },
       { kind: 'navigate', screen, from, via: 'workbench', jump: true },
@@ -303,8 +352,13 @@ export class Bench<G extends FieldMap = FieldMap> {
     for (const id of Object.keys(base.screens)) {
       screens[id] = { ...base.screens[id], ...snapshot.screens[id] };
     }
-    const screen = snapshot.screen && this.screensById.has(snapshot.screen) ? snapshot.screen : null;
+    const screen = snapshot.screen && this.screensById.has(snapshot.screen) ? snapshot.screen : this.initialScreen();
     const next: Snapshot = { screen, global: { ...base.global, ...snapshot.global }, screens: structuredClone(screens) };
+    // A snapshot saved before the presets were declared, or changed, does not name the right one.
+    for (const [id, presets] of this.presetsById) {
+      const values = next.screens[id]!;
+      values[PRESET_KEY] = presets.detect(values, next.global, values[PRESET_KEY]);
+    }
     if (snapshot.extra !== undefined) next.extra = snapshot.extra;
     this.commit(next, { kind: 'restore' }, false);
     if (this.config.persist && snapshot.extra !== undefined) this.config.persist.load(snapshot.extra, next);
@@ -332,17 +386,64 @@ export class Bench<G extends FieldMap = FieldMap> {
   }
 
   private applyScreen(screen: string, key: string, value: unknown, via: Via): void {
+    this.requireScreen(screen);
+    this.change(screen, { state: { [key]: value } }, via);
+  }
+
+  /** Change values of a screen, and app-wide ones with them, in one commit. */
+  private change(screen: string, options: GoOptions, via: Via): void {
+    const { snapshot, changed } = this.patched(screen, options);
+    if (changed) this.commit(snapshot, { kind: 'state', ...changed, via });
+  }
+
+  /**
+   * The snapshot with these changes, and the one to name as their cause: the
+   * chosen preset, else the first value that differs.
+   */
+  private patched(
+    screen: string,
+    { preset: presetId, state = {}, global = {} }: GoOptions,
+  ): { snapshot: Snapshot; changed: { scope: Scope; screen?: string; key: string; value: unknown } | null } {
     const def = this.requireScreen(screen);
-    if (!(key in def.fields)) {
-      this.warn(`화면 "${screen}"에 선언하지 않은 값 "${key}"을 바꾸려고 했어요.`);
-      return;
+    const presets = this.presetsById.get(screen);
+    const before = this.snapshot.screens[screen] ?? {};
+    const patch = { ...state };
+    if (presets && PRESET_KEY in patch) {
+      // Part of the values when someone passes them all back: only a different one is a choice.
+      if (patch[PRESET_KEY] !== before[PRESET_KEY] || Object.keys(patch).length === 1) presetId ??= patch[PRESET_KEY] as string;
+      delete patch[PRESET_KEY];
     }
-    const current = this.snapshot.screens[screen] ?? {};
-    if (isSame(current[key], value)) return;
-    this.commit(
-      { ...this.snapshot, screens: { ...this.snapshot.screens, [screen]: { ...current, [key]: value } } },
-      { kind: 'state', scope: 'screen', screen, key, value, via },
-    );
+
+    const chosen = presetId === undefined || presetId === CUSTOM_PRESET ? undefined : presets?.get(presetId);
+    if (!chosen && presetId !== undefined && presetId !== CUSTOM_PRESET) this.warn(`화면 "${screen}"에 선언하지 않은 프리셋 "${presetId}"을 고르려고 했어요.`);
+
+    const declared = (values: Values, fields: FieldMap, where: string): Values =>
+      Object.fromEntries(
+        Object.entries(values).filter(([key]) => {
+          if (key in fields) return true;
+          this.warn(`${where} "${key}"을 바꾸려고 했어요.`);
+          return false;
+        }),
+      );
+    const screenPatch = declared(patch, def.fields, `화면 "${screen}"에 선언하지 않은 값`);
+    const globalPatch = declared(global, this.manifest.global, '선언하지 않은 전역 값');
+
+    const nextGlobal = { ...this.snapshot.global, ...structuredClone(chosen?.global), ...globalPatch };
+    const nextValues = { ...(chosen ? presets!.valuesOf(chosen) : before), ...screenPatch };
+    const firstChange = (a: Values, b: Values, keys: string[]) => keys.find((key) => !isSame(a[key], b[key]));
+    const screenKey = firstChange(before, nextValues, [...Object.keys(screenPatch), ...Object.keys(nextValues)]);
+    const globalKey = firstChange(this.snapshot.global, nextGlobal, Object.keys(nextGlobal));
+    if (screenKey === undefined && globalKey === undefined) return { snapshot: this.snapshot, changed: null };
+    if (presets && screenKey !== undefined) nextValues[PRESET_KEY] = presets.detect(nextValues, nextGlobal, chosen?.id);
+
+    return {
+      snapshot: { ...this.snapshot, global: nextGlobal, screens: { ...this.snapshot.screens, [screen]: nextValues } },
+      changed: chosen
+        ? { scope: 'screen', screen, key: PRESET_KEY, value: nextValues[PRESET_KEY] }
+        : screenKey !== undefined
+          ? { scope: 'screen', screen, key: screenKey, value: nextValues[screenKey] }
+          : { scope: 'global', key: globalKey!, value: nextGlobal[globalKey!] },
+    };
   }
 
   private moveTo(screen: string, via: Via, jump: boolean): void {
@@ -428,10 +529,27 @@ export class Bench<G extends FieldMap = FieldMap> {
     this.warn(message);
   }
 
+  /** Like `refresh`, for `fieldStates` alone: the saved adapter state may be large, and resizing fires often. */
+  private refreshFieldStates(): void {
+    const next = this.withFieldStates(this.snapshot);
+    if (next === this.snapshot) return;
+    this.snapshot = next;
+    this.transport?.post({ type: 'extra', fieldStates: next.fieldStates });
+  }
+
   private sendHello(): void {
     this.reported.clear();
     this.snapshot = this.withFieldStates(this.snapshot);
     this.transport?.post({ type: 'hello', manifest: this.manifest, snapshot: this.snapshot });
+  }
+
+  /** An app with its own router says where it is (`reportScreen`, `go`); without one, it starts on the entry. */
+  private initialScreen(): string | null {
+    return this.config.navigate ? null : this.manifest.entry;
+  }
+
+  private firstPreset(def: ManifestScreen): PresetDef | undefined {
+    return this.presetsById.get(def.id)?.get(def.fields[PRESET_KEY]?.default);
   }
 
   private initialSnapshot(screen: string | null): Snapshot {
@@ -459,6 +577,14 @@ function isGroup(node: NodeDef): node is GroupDef {
   return 'children' in node;
 }
 
+function presetsByScreen(nodes: NodeDef[], out = new Map<string, ScreenPresets>()): Map<string, ScreenPresets> {
+  for (const node of nodes) {
+    if (isGroup(node)) presetsByScreen(node.children, out);
+    else if (node.presets?.length) out.set(node.id, new ScreenPresets(node.presets, node.state ?? {}));
+  }
+  return out;
+}
+
 /** Turn the adapter config into the manifest, checking it for mistakes. */
 export function buildManifest<G extends FieldMap>(config: BenchConfig<G>): Manifest {
   const ids = new Set<string>();
@@ -479,7 +605,7 @@ export function buildManifest<G extends FieldMap>(config: BenchConfig<G>): Manif
         id: node.id,
         title: node.title,
         ...(node.description ? { description: node.description } : {}),
-        fields: node.state ?? {},
+        fields: withPresetField(node.id, node.state ?? {}, node.presets ?? [], global),
         links: node.links ?? [],
         enterWith: node.enterWith ?? {},
         ...(node.id === config.entry
@@ -525,14 +651,6 @@ function lintScreens(screens: ManifestScreen[], entry: string): string[] {
   const unreachable = screens.filter((s) => !seen.has(s.id)).map((s) => s.id);
   if (unreachable.length > 0) warnings.push(`진입점에서 링크로 닿을 수 없는 화면이 있어요: ${unreachable.join(', ')}. links나 entryPoint가 빠졌는지 확인하세요.`);
   return warnings;
-}
-
-function isSame(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a === 'object' && typeof b === 'object' && a !== null && b !== null) {
-    return JSON.stringify(a) === JSON.stringify(b);
-  }
-  return false;
 }
 
 function clickLabel(target: EventTarget | null): string | null {
