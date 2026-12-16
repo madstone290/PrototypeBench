@@ -128,6 +128,33 @@ export default function App() {
 
 개발 서버를 띄우고 새 연결에 주소(`http://localhost:5173` 등)를 입력하면 됩니다.
 
+### 코딩 에이전트로 연결하기
+
+Claude Code 같은 코딩 에이전트를 쓴다면 프로토타입 폴더에서 아래 프롬프트를 실행하세요. "패널에서 바꿀 값"은 자기 앱에 맞게 고칩니다.
+
+```text
+이 프로토타입을 PrototypeBench에 연결해 줘.
+
+먼저 아래 문서를 읽어 줘.
+- https://raw.githubusercontent.com/madstone290/PrototypeBench/main/README.md
+- https://raw.githubusercontent.com/madstone290/PrototypeBench/main/docs/adapter.md
+
+패널에서 바꿀 값
+- 앱 전체: 로그인 여부, 사용자 이름
+- 모임 목록: 목록 상태(불러오는 중, 빈 목록, 불러오기 실패)
+- 모임 상세: 마감 여부
+
+- 앱에 있는 화면을 모두 선언하고, links에는 실제로 이동할 수 있는 화면만 넣어 줘.
+- 값을 바꾸면 지금 있는 화면이 바뀌게 연결해 줘. 보여 주기용 화면을 따로 만들지 마.
+- 디자인과 기존 동작은 그대로 둬.
+
+끝나면 타입 검사와 빌드를 하고, 화면마다 바로 이동되는지와 값을 바꾸면 화면이 바뀌는지 확인해서 알려 줘.
+```
+
+작성 요령과 연결한 뒤에 쓸 프롬프트는 [프롬프트 예시](docs/prompts.md)에 있습니다.
+
+### 나머지 설정
+
 라우터 연동, 프리셋, 값 잠금 같은 나머지 설정은 [어댑터 문서](docs/adapter.md)를, 전체 코드는 [데모 앱](apps/demo/src/bench.ts)을 참고하세요.
 
 ## 주의사항
@@ -141,6 +168,7 @@ export default function App() {
 
 - [워크벤치 사용법](docs/guide.md)
 - [어댑터](docs/adapter.md)
+- [프롬프트 예시](docs/prompts.md)
 - [통신 프로토콜](docs/protocol.md)
 
 ## 개발

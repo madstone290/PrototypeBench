@@ -82,7 +82,7 @@ bench.go('cart');
 bench.subscribe((cause) => render());
 ```
 
-`cause.via`가 `'workbench'`면 워크벤치에서 바꾼 값입니다.
+`cause.via`가 `'workbench'`면 워크벤치에서 바꾼 값입니다. 히스토리에서 되돌렸을 때는 `cause.kind`가 `'restore'`입니다.
 
 여러 값을 한 번에 바꾸려면 아래 함수를 씁니다. 히스토리에는 한 건으로 남습니다.
 
@@ -132,6 +132,86 @@ router.onChange(() => bench.reportScreen(currentScreen()));
 
 `navigate`를 쓰면 `reportScreen`이나 `go`를 호출하기 전까지 현재 화면이 `null`입니다.
 
+### React Router
+
+```ts
+// bench.ts
+export const paths: Record<string, { route: string; open: string }> = {
+  login: { route: '/', open: '/' },
+  meetings: { route: '/meetings', open: '/meetings' },
+  detail: { route: '/meetings/:id', open: '/meetings/1' }, // 화면 트리에서 열 항목
+};
+
+export const router = { path: '/', push: (path: string) => {} };
+
+export const bench = createBench({
+  // ...
+  navigate: (screen) => router.push(paths[screen].open),
+  persist: {
+    save: () => router.path,
+    load: (path) => router.push(path as string),
+  },
+});
+
+bench.start();
+```
+
+```tsx
+// BenchRouter.tsx
+import { useLayoutEffect } from 'react';
+import { matchPath, useLocation, useNavigate } from 'react-router-dom';
+import { bench, paths, router } from './bench';
+
+export function BenchRouter() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    router.push = navigate;
+    router.path = pathname;
+    const screen = Object.keys(paths).find((id) => matchPath(paths[id].route, pathname));
+    if (screen) bench.reportScreen(screen);
+    bench.refresh(); // 바뀐 주소를 저장
+  }, [navigate, pathname]);
+
+  return null;
+}
+```
+
+`HashRouter`에서도 그대로 쓸 수 있습니다. `BenchRouter`는 라우터 안에서 `App`보다 앞에 둡니다. 뒤에 두면 화면의 `useLayoutEffect`가 먼저 실행됩니다.
+
+```tsx
+<BrowserRouter>
+  <BenchRouter />
+  <App />
+</BrowserRouter>
+```
+
+어떤 모임의 상세였는지는 선언한 값에 없어서 [`persist`](#persist)로 주소를 저장합니다. ID가 들어가는 주소가 없으면 `persist`와 `bench.refresh()`는 빼도 됩니다.
+
+## 데이터를 불러오는 화면
+
+화면을 열 때 데이터를 불러온다면 결과를 `setScreenState`로 쓰지 마세요. 패널에서 고르거나 히스토리에서 되돌린 값을 나중에 도착한 결과가 덮어씁니다. "실제 데이터"를 기본값으로 두고, 다른 값을 골랐을 때만 그 상태를 보여 주면 됩니다.
+
+```tsx
+// bench.ts의 state
+status: field.select('목록 상태', [
+  { value: 'live', label: '실제 데이터' },
+  { value: 'loading', label: '불러오는 중' },
+  { value: 'empty', label: '빈 목록' },
+  { value: 'error', label: '불러오기 실패' },
+], 'live')
+
+// 화면
+const [state] = useScreenState<MeetingsState>(bench, 'meetings');
+const live = error ? 'error' : !list ? 'loading' : list.length === 0 ? 'empty' : 'ready';
+const status = state.status === 'live' ? live : state.status;
+```
+
+"다시 시도" 버튼을 누르면 `status`를 `'live'`로 되돌리고 데이터를 다시 불러오세요.
+
+화면 트리에서 현재 화면을 다시 고르면 값만 기본값으로 돌아가고 컴포넌트는 다시 마운트되지 않습니다.
+
 ## presets
 
 ```ts
@@ -150,7 +230,7 @@ router.onChange(() => bench.reportScreen(currentScreen()));
 }
 ```
 
-설정 맨 위에 프리셋 선택이 생깁니다. `state`에 없는 값은 기본값으로 초기화됩니다. 코드에서는 `bench.applyPreset('cart', 'empty')`로 적용합니다.
+설정 맨 위에 프리셋 선택이 생깁니다. `state`에 없는 값은 기본값으로 초기화되고, `global`에 없는 전역 값은 그대로 남습니다. 코드에서는 `bench.applyPreset('cart', 'empty')`로 적용합니다.
 
 값을 직접 바꿔서 프리셋과 달라지면 "직접 조합"(`@custom`)으로 표시됩니다. 값이 다시 프리셋과 같아지면 그 프리셋으로 돌아갑니다.
 
@@ -188,7 +268,7 @@ persist: {
 
 `save`는 함수가 들어 있지 않은 데이터를 반환해야 합니다. 되돌릴 때는 `navigate` 대신 `load`가 호출되므로 화면 이동도 `load`에서 처리해야 합니다.
 
-저장할 상태만 바뀌었을 때는 화면을 다시 그린 뒤 `bench.refresh()`를 호출하세요. 워크벤치를 새로고침하면 `persist`로 저장한 상태는 사라집니다.
+저장할 상태만 바뀌었을 때는 화면을 다시 그린 뒤 `bench.refresh()`를 호출하세요. `save`는 `navigate`보다 먼저 호출되므로, 주소를 저장한다면 주소가 바뀐 뒤에도 호출해야 합니다. 워크벤치를 새로고침하면 `persist`로 저장한 상태는 사라집니다.
 
 ## 클릭 기록
 
