@@ -102,6 +102,26 @@ export interface Manifest {
 // Snapshot: the full state of a running prototype at one moment
 // ---------------------------------------------------------------------------
 
+/** How the settings panel shows one field right now. Leave it out for a normal field. */
+export interface FieldUiState {
+  /**
+   * The value cannot be changed from the panel. Prefer a short reason
+   * ("로그인 상태에서만 쓸 수 있어요") over `true`: the panel shows it next to the
+   * field. `false` and `''` mean enabled.
+   */
+  disabled?: boolean | string;
+  /** Leave the field out of the panel. Prefer `disabled` with a reason. */
+  hidden?: boolean;
+}
+
+/** Panel state per field. Only fields that differ from normal need an entry. */
+export interface FieldStates {
+  /** Global value key → state. */
+  global?: Record<string, FieldUiState>;
+  /** Screen id → value key → state. */
+  screens?: Record<string, Record<string, FieldUiState>>;
+}
+
 export interface Snapshot {
   screen: string | null;
   global: Values;
@@ -111,6 +131,13 @@ export interface Snapshot {
    * history "go back" can bring back exactly what was on screen.
    */
   extra?: unknown;
+  /**
+   * Which fields the panel disables or hides in this state. Always the whole
+   * picture: a field without an entry is enabled and visible, and so is
+   * everything when this is missing. Derived from the state, never part of it:
+   * a prototype handling `restore` works it out again instead of reading it.
+   */
+  fieldStates?: FieldStates;
 }
 
 export type Scope = 'global' | 'screen';
@@ -134,8 +161,11 @@ export type ToWorkbench =
   | { type: 'hello'; manifest: Manifest; snapshot: Snapshot }
   | { type: 'snapshot'; snapshot: Snapshot; cause: Cause }
   | { type: 'action'; label: string; screen: string | null }
-  /** The adapter state changed without a declared value changing (e.g. a sheet opened). */
-  | { type: 'extra'; extra: unknown }
+  /**
+   * Something changed without a declared value changing (a sheet opened, a field
+   * became unavailable). Adds no history entry; a part left out is unchanged.
+   */
+  | { type: 'extra'; extra?: unknown; fieldStates?: FieldStates }
   | { type: 'warning'; message: string }
   /** The adapter could not start (e.g. a mistake in its declaration). */
   | { type: 'error'; message: string };
@@ -178,6 +208,12 @@ export function flattenScreens(tree: ManifestNode[]): ManifestScreen[] {
   };
   walk(tree);
   return out;
+}
+
+/** The panel state of one field; `screen` is needed for the `'screen'` scope. */
+export function fieldStateOf(snapshot: Snapshot, scope: Scope, key: string, screen?: string | null): FieldUiState {
+  const states = scope === 'global' ? snapshot.fieldStates?.global : snapshot.fieldStates?.screens?.[screen ?? ''];
+  return states?.[key] ?? {};
 }
 
 export function defaultsOf(fields: FieldMap): Values {

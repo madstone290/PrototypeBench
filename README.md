@@ -36,7 +36,8 @@ npm run dev
   - 패널 값을 바꾸면 화면이 즉시 다시 그려진다.
   - 화면에서 조작해 값이 바뀌면 패널 값도 따라 바뀐다.
   - 화면이 이동하면 트리 선택과 패널이 현재 화면을 따라간다.
-- 값마다 **기본값** 되돌리기, 화면 단위 **초기화**가 있다.
+- 값마다 **기본값** 되돌리기, 화면 단위 **모두 기본값**이 있다.
+- 지금 상태에서 의미 없는 값은 어댑터가 정한 대로 흐리게 비활성화하고 이유를 보여 주거나 숨긴다(`fieldStates`).
 
 ### 어댑터 점검
 - 어댑터 선언에 문제가 있으면 "응답 없음" 대신 오류 내용을 보여 준다.
@@ -100,11 +101,32 @@ bench.action('결제 시도');   // 히스토리에 행동 기록 (버튼·링�
 
 - 클릭 기록의 이름은 `data-bench-action` → `aria-label` → 버튼 글자 순으로 정한다.
 - `persist: { save, load }`: 선언한 값 밖의 상태(시트, 입력 중인 값 등)를 저장·복원해 히스토리 되돌리기를 정확하게 한다. 화면이 다시 그려진 뒤 `bench.refresh()`를 부르면 최신 상태가 기록에 반영된다.
+- `fieldStates: (snapshot) => …`: 지금 상태에서 의미 없는 값을 패널에서 비활성화하거나 숨긴다. 아래 [값 비활성화와 숨기기](#값-비활성화와-숨기기) 참고.
 - `bench.subscribe((cause) => …)`: 변경 원인(`cause.via`가 `'workbench'`면 패널에서 바꾼 값)을 받는다.
 - `warnings: string[]`, `bench.warn(message)`: 어댑터가 찾은 문제를 워크벤치에 보여 준다.
 - `allowedOrigins: string[]`: 프로토타입을 조종할 수 있는 워크벤치 주소. 지정하지 않으면 처음 연결한 주소만 받는다.
 - 선택 값 중 빈 값과 `@`로 시작하는 값은 상태 표시용으로 보고 검색에서 뺀다.
 - 워크벤치 밖에서 열면 SDK는 통신 없이 일반 상태 저장소로만 동작한다.
+
+### 값 비활성화와 숨기기
+
+`fieldStates`는 현재 스냅샷을 받아 **평소와 다른 값만** 돌려준다. 상태가 바뀔 때마다 SDK가 다시 계산해 스냅샷에 실어 보내므로 매니페스트를 다시 보낼 필요가 없고, 히스토리에도 남지 않는다.
+
+```ts
+createBench({
+  // …
+  fieldStates: (s) => ({
+    global: { userName: { disabled: !s.global.loggedIn && '로그인 상태에서만 쓸 수 있어요' } },
+    screens: { checkout: { error: { hidden: s.screens.checkout?.processing === true } } },
+  }),
+});
+```
+
+- `disabled`: 이유 문자열을 권장한다. 컨트롤과 기본값 버튼이 흐려지고 아래에 이유가 나온다. `true`는 이유 없이 비활성화하고, `false`와 빈 문자열은 활성이다.
+- `hidden: true`: 패널에서 아예 뺀다. 왜 없는지 알 수 없으므로 꼭 필요할 때만 쓴다.
+- 비활성화하거나 숨긴 값은 패널에서 온 `set`을 SDK가 무시한다. 앱 코드의 `setGlobal`·`setScreenState`는 그대로 되고, **모두 기본값**·바로 진입·되돌리기·재시작도 비활성화된 값까지 함께 바꾼 뒤 `fieldStates`를 다시 계산한다.
+- 선언한 값이 아닌 앱 내부 상태로 정한다면 그 상태가 바뀐 뒤 `bench.refresh()`를 부른다.
+- 선언하지 않은 화면이나 값을 적거나 콜백이 실패하면 "어댑터 경고"에 나온다. 콜백이 실패하면 모든 값을 활성으로 둔다.
 
 ## 구조
 
@@ -120,8 +142,27 @@ apps/demo         데모 프로토타입 (카페 주문 앱)
 
 | 방향 | 메시지 |
 |---|---|
-| 프로토타입 → 워크벤치 | `hello`(매니페스트+스냅샷), `snapshot`(변경 원인 포함), `action` |
+| 프로토타입 → 워크벤치 | `hello`(매니페스트+스냅샷), `snapshot`(변경 원인 포함), `action`, `extra`(기록을 남기지 않는 변경), `warning`, `error` |
 | 워크벤치 → 프로토타입 | `connect`, `jump`, `set`, `reset-screen`, `restore`, `restart` |
+
+SDK 없이 프로토콜을 직접 구현할 때는 `hello`와 `snapshot`의 스냅샷에 `fieldStates`를 넣으면 값을 비활성화하거나 숨길 수 있다. 생략하면 모든 값이 활성이다.
+
+```json
+{
+  "screen": "home",
+  "global": { "loggedIn": false, "userName": "" },
+  "screens": { "home": { "upload": false } },
+  "fieldStates": {
+    "global": { "userName": { "disabled": "로그인 상태에서만 쓸 수 있어요" } },
+    "screens": { "home": { "upload": { "hidden": true } } }
+  }
+}
+```
+
+- 스냅샷마다 전체를 보낸다. 빠진 값은 이전 상태를 유지하는 것이 아니라 활성으로 본다.
+- 값은 그대로인데 `fieldStates`만 바뀌었으면 `{ type: 'extra', fieldStates }`를 보낸다. 히스토리에 남지 않는다. 모두 활성으로 돌리려면 `fieldStates: {}`를 보낸다.
+- 워크벤치는 비활성화된 값에 `set`을 보내지 않지만, 상태가 막 바뀐 순간에는 엇갈릴 수 있으니 받는 쪽에서도 무시하는 것이 안전하다.
+- `restore`로 받은 스냅샷의 `fieldStates`는 그대로 쓰지 말고 되돌린 상태로 다시 계산한다.
 
 ## 명령
 

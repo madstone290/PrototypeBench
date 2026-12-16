@@ -98,7 +98,11 @@ function onMessage(session: Session, message: ToWorkbench, time: number): Sessio
       if (session.status === 'connected' && session.manifest) {
         // The SDK says hello on start and again when we connect: ignore the echo,
         // but note a real reload of the prototype page (state or declaration changed).
-        if (sameState(session.snapshot, message.snapshot) && sameJson(session.manifest, message.manifest)) return session;
+        if (sameState(session.snapshot, message.snapshot) && sameJson(session.manifest, message.manifest)) {
+          // Which fields are disabled or hidden is not state: take it over without a history entry.
+          if (sameJson(session.snapshot?.fieldStates, message.snapshot.fieldStates)) return session;
+          return { ...session, snapshot: { ...session.snapshot!, fieldStates: message.snapshot.fieldStates } };
+        }
         return push({ ...session, manifest: message.manifest, snapshot: message.snapshot }, { kind: 'reload' }, message.snapshot, time);
       }
       // History kept from an earlier connection to this address carries on.
@@ -116,6 +120,10 @@ function onMessage(session: Session, message: ToWorkbench, time: number): Sessio
       if (message.cause.kind === 'restore') {
         return push({ ...next, pendingRestore: null }, { kind: 'restore', ...(session.pendingRestore ? { target: session.pendingRestore } : {}) }, message.snapshot, time);
       }
+      if (last && message.cause.kind === 'state' && sameState(session.snapshot, message.snapshot)) {
+        // No declared value changed, only what comes with it (fieldStates, extra): nothing to log.
+        return { ...next, history: settleAction([...session.history.slice(0, -1), { ...last, snapshot: message.snapshot }], message.snapshot, time) };
+      }
       if (last && canMerge(last, message.cause, time)) {
         const merged = { ...last, time, event: message.cause, snapshot: message.snapshot };
         return { ...next, history: settleAction([...session.history.slice(0, -1), merged], message.snapshot, time) };
@@ -127,12 +135,16 @@ function onMessage(session: Session, message: ToWorkbench, time: number): Sessio
       return { ...pushed, history: settleAction(pushed.history, message.snapshot, time) };
     }
     case 'extra': {
-      // The prototype changed something no declared value covers (a sheet opened…):
-      // the latest entry is what is on screen now.
+      // The prototype changed something no declared value covers (a sheet opened, a
+      // field became unavailable…): the latest entry is what is on screen now.
       if (!session.snapshot) return session;
-      const snapshot = { ...session.snapshot, extra: message.extra };
+      const change: Partial<Snapshot> = {
+        ...('extra' in message ? { extra: message.extra } : {}),
+        ...(message.fieldStates ? { fieldStates: message.fieldStates } : {}),
+      };
+      const snapshot = { ...session.snapshot, ...change };
       const last = session.history[session.history.length - 1];
-      const history = last ? [...session.history.slice(0, -1), { ...last, snapshot: { ...last.snapshot, extra: message.extra } }] : session.history;
+      const history = last ? [...session.history.slice(0, -1), { ...last, snapshot: { ...last.snapshot, ...change } }] : session.history;
       return { ...session, snapshot, history: settleAction(history, snapshot, time) };
     }
     case 'action': {
@@ -200,9 +212,10 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Same declared state; adapter-owned `extra` may differ between two hellos. */
+/** Same declared state; adapter-owned `extra` and the derived `fieldStates` may differ. */
 function sameState(a: Snapshot | null, b: Snapshot | null): boolean {
-  return sameJson(a && { ...a, extra: undefined }, b && { ...b, extra: undefined });
+  const declared = (s: Snapshot | null) => s && { ...s, extra: undefined, fieldStates: undefined };
+  return sameJson(declared(a), declared(b));
 }
 
 // ---------------------------------------------------------------------------

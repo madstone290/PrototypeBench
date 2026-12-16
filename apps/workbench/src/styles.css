@@ -1171,6 +1171,28 @@ textarea.input {
 .prop.stacked .prop-control {
   align-items: flex-start;
 }
+/* Disabled by the prototype's state: the row fades, the reason stays readable. */
+.prop.disabled :is(.prop-name, .prop-control) {
+  opacity: 0.5;
+}
+.prop.disabled .prop-name {
+  color: var(--text);
+}
+.prop.disabled :is(input, select, textarea, button) {
+  cursor: not-allowed;
+}
+.prop-reason {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.prop-reason .icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--amber);
+}
 
 .json {
   display: flex;

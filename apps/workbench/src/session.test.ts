@@ -218,3 +218,46 @@ describe('click entries', () => {
     expect(s.history[1]!.snapshot.extra).toEqual({ sheet: 'login' });
   });
 });
+
+describe('field states in a session', () => {
+  const off = { global: { on: { disabled: '이유' } } };
+  const kinds = (s: Session) => s.history.map((h) => h.event.kind);
+
+  it('takes them over from a repeated hello without logging a reload', () => {
+    const hello = (snapshot: Snapshot) => ({ type: 'message', time: 1, message: { type: 'hello', manifest, snapshot } }) as const;
+    let s = reduceSession(connected(), hello({ ...snap(null), fieldStates: off }));
+    expect(kinds(s)).toEqual(['connect']);
+    expect(s.snapshot?.fieldStates).toEqual(off);
+    s = reduceSession(s, hello(snap(null)));
+    expect(kinds(s)).toEqual(['connect']);
+    expect(s.snapshot?.fieldStates).toBeUndefined();
+  });
+
+  it('logs nothing for a snapshot that only changes them', () => {
+    const cause = { kind: 'state', scope: 'global', key: 'on', value: false, via: 'app' } as const;
+    const s = reduceSession(connected(), { type: 'message', time: 5000, message: { type: 'snapshot', snapshot: { ...snap(null), fieldStates: off }, cause } });
+    expect(kinds(s)).toEqual(['connect']);
+    expect(s.snapshot?.fieldStates).toEqual(off);
+  });
+
+  it('logs one entry for a value change that also changes them', () => {
+    const cause = { kind: 'state', scope: 'global', key: 'on', value: true, via: 'workbench' } as const;
+    const s = reduceSession(connected(), {
+      type: 'message',
+      time: 5000,
+      message: { type: 'snapshot', snapshot: { ...snap(null), global: { on: true }, fieldStates: off }, cause },
+    });
+    expect(kinds(s)).toEqual(['connect', 'state']);
+  });
+
+  it('updates them from an extra message and leaves the adapter state as it was', () => {
+    let s = reduceSession(connected(), { type: 'message', time: 1, message: { type: 'extra', extra: { sheet: 'open' } } });
+    s = reduceSession(s, { type: 'message', time: 2, message: { type: 'extra', fieldStates: off } });
+    expect(s.snapshot).toMatchObject({ extra: { sheet: 'open' }, fieldStates: off });
+    s = reduceSession(s, { type: 'message', time: 3, message: { type: 'extra', extra: { sheet: 'none' } } });
+    expect(s.snapshot).toMatchObject({ extra: { sheet: 'none' }, fieldStates: off });
+    s = reduceSession(s, { type: 'message', time: 4, message: { type: 'extra', fieldStates: {} } });
+    expect(s.snapshot?.fieldStates).toEqual({});
+    expect(kinds(s)).toEqual(['connect']);
+  });
+});

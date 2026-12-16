@@ -294,3 +294,125 @@ describe('adapter support', () => {
     expect(t.last()).toEqual({ type: 'warning', message: expect.stringContaining('"nope"') });
   });
 });
+
+describe('field states', () => {
+  const reason = '로그인 상태에서만 쓸 수 있어요';
+  const withStates = (): BenchConfig<typeof global> => ({
+    ...config(),
+    fieldStates: (s) => ({
+      global: { cart: { disabled: !s.global.loggedIn && reason } },
+      screens: { detail: { qty: { hidden: s.screens.home?.loading === true } } },
+    }),
+  });
+  const setup = (cfg = withStates()) => {
+    const t = fakeTransport();
+    const bench = createBench(cfg, { transport: t.transport });
+    bench.start();
+    return { t, bench };
+  };
+
+  it('leaves the snapshot alone when the adapter does not use them', () => {
+    const { t, bench } = setup(config());
+    bench.go('home');
+    expect(t.sent.every((m) => !('snapshot' in m) || !('fieldStates' in m.snapshot))).toBe(true);
+    const count = t.sent.length;
+    bench.refresh();
+    expect(t.sent).toHaveLength(count);
+  });
+
+  it('sends them with hello and again after every change, keeping only fields that differ', () => {
+    const { t, bench } = setup();
+    expect(t.last()).toMatchObject({ type: 'hello', snapshot: { fieldStates: { global: { cart: { disabled: reason } } } } });
+    bench.setGlobal('loggedIn', true);
+    expect(bench.getSnapshot().fieldStates).toEqual({});
+    bench.setScreenState('home', 'loading', true);
+    expect(t.last()).toMatchObject({ type: 'snapshot', snapshot: { fieldStates: { screens: { detail: { qty: { hidden: true } } } } } });
+  });
+
+  it('ignores panel changes to disabled and hidden fields but not the prototype itself', () => {
+    const { t, bench } = setup();
+    bench.setScreenState('home', 'loading', true);
+    const count = t.sent.length;
+    t.send({ type: 'set', scope: 'global', key: 'cart', value: ['x'] });
+    t.send({ type: 'set', scope: 'screen', screen: 'detail', key: 'qty', value: 9 });
+    expect(t.sent).toHaveLength(count);
+    expect(bench.global('cart')).toEqual([]);
+
+    bench.setGlobal('cart', ['x']);
+    bench.setScreenState('detail', 'qty', 9);
+    expect(bench.global('cart')).toEqual(['x']);
+    expect(bench.screenState('detail')).toEqual({ qty: 9 });
+
+    t.send({ type: 'set', scope: 'global', key: 'loggedIn', value: true });
+    t.send({ type: 'set', scope: 'global', key: 'cart', value: [] });
+    expect(bench.global('cart')).toEqual([]);
+  });
+
+  it('works them out again on reset, jump, restore and restart', () => {
+    const { t, bench } = setup();
+    const guest = structuredClone(bench.getSnapshot());
+    bench.setScreenState('detail', 'qty', 5);
+    bench.setScreenState('home', 'loading', true);
+    t.send({ type: 'reset-screen', screen: 'detail' });
+    expect(bench.screenState('detail')).toEqual({ qty: 1 });
+    t.send({ type: 'reset-screen', screen: 'home' });
+    expect(bench.getSnapshot().fieldStates).toEqual({ global: { cart: { disabled: reason } } });
+
+    t.send({ type: 'jump', screen: 'detail' });
+    expect(bench.getSnapshot().fieldStates).toEqual({});
+
+    // A stale map in the restored snapshot is not trusted.
+    t.send({ type: 'restore', snapshot: { ...guest, fieldStates: { global: { loggedIn: { hidden: true } } } } });
+    expect(bench.getSnapshot()).toEqual(guest);
+
+    bench.setGlobal('loggedIn', true);
+    t.send({ type: 'restart' });
+    expect(bench.getSnapshot().fieldStates).toEqual({ global: { cart: { disabled: reason } } });
+  });
+
+  it('sends changes that come from outside the declared values on refresh, without a cause', () => {
+    let busy = false;
+    const { t, bench } = setup({ ...config(), fieldStates: () => ({ global: { cart: { disabled: busy } } }) });
+    busy = true;
+    bench.refresh();
+    expect(t.last()).toEqual({ type: 'extra', fieldStates: { global: { cart: { disabled: true } } } });
+    const count = t.sent.length;
+    bench.refresh();
+    expect(t.sent).toHaveLength(count);
+    busy = false;
+    bench.refresh();
+    expect(t.last()).toEqual({ type: 'extra', fieldStates: {} });
+  });
+
+  it('sees the saved adapter state', () => {
+    let sheet = 'none';
+    const { bench } = setup({
+      ...config(),
+      persist: { save: () => ({ sheet }), load: () => {} },
+      fieldStates: (s) => ({ global: { cart: { disabled: (s.extra as { sheet: string } | undefined)?.sheet === 'open' } } }),
+    });
+    sheet = 'open';
+    bench.refresh();
+    expect(bench.getSnapshot()).toMatchObject({ extra: { sheet: 'open' }, fieldStates: { global: { cart: { disabled: true } } } });
+  });
+
+  it('warns once about undeclared names and keeps fields enabled when the callback fails', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const typo = setup({ ...config(), fieldStates: () => ({ screens: { nope: {}, home: { lodaing: { disabled: true } } } }) });
+    typo.bench.go('home');
+    const warnings = typo.t.sent.flatMap((m) => (m.type === 'warning' ? [m.message] : []));
+    expect(warnings).toHaveLength(2);
+    expect(warnings.join()).toMatch(/nope.*lodaing/);
+
+    const broken = setup({
+      ...config(),
+      fieldStates: () => {
+        throw new Error('boom');
+      },
+    });
+    broken.bench.go('home');
+    expect(broken.bench.getSnapshot()).toMatchObject({ screen: 'home', fieldStates: {} });
+    expect(broken.t.sent.filter((m) => m.type === 'warning')).toHaveLength(1);
+    warn.mockRestore();
+  });
+});

@@ -116,6 +116,23 @@ export const bench = createBench({
   entry: 'login',
   global: globalFields,
   navigate,
+  // Values that do nothing in the current state: say why instead of letting people wonder.
+  fieldStates: ({ global, screens }) => {
+    const membersOnly = { disabled: !global.loggedIn && '로그인 상태에서만 쓸 수 있어요' };
+    const menuList = {
+      disabled:
+        (global.networkError && '네트워크 오류가 켜져 있어 메뉴 목록이 보이지 않아요') ||
+        (screens.menu?.loading === true && '메뉴를 불러오는 중에는 목록이 보이지 않아요'),
+    };
+    return {
+      global: { userName: membersOnly, membership: membersOnly },
+      screens: {
+        menu: { soldOut: menuList },
+        // The payment spinner replaces the whole screen, so there is no place for an error.
+        checkout: { error: { hidden: screens.checkout?.processing === true } },
+      },
+    };
+  },
   screens: [
     {
       id: 'start',

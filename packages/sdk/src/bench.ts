@@ -1,15 +1,20 @@
 import {
   defaultsOf,
+  fieldStateOf,
   flattenScreens,
   isEnvelope,
   PROTOCOL_VERSION,
   wrap,
   type Cause,
   type FieldMap,
+  type FieldStates,
+  type FieldUiState,
   type FieldValue,
+  type FieldValues,
   type Manifest,
   type ManifestNode,
   type ManifestScreen,
+  type Scope,
   type Snapshot,
   type ToPrototype,
   type ToWorkbench,
@@ -47,6 +52,12 @@ export interface GroupDef {
 
 export type NodeDef = ScreenDef | GroupDef;
 
+/** What `fieldStates` returns: `FieldStates` with the global keys checked. */
+export interface BenchFieldStates<G extends FieldMap> {
+  global?: { [K in keyof G]?: FieldUiState };
+  screens?: Record<string, Record<string, FieldUiState>>;
+}
+
 export interface BenchConfig<G extends FieldMap> {
   app: { name: string; description?: string };
   /** The screen the app starts on. */
@@ -70,6 +81,19 @@ export interface BenchConfig<G extends FieldMap> {
    * replaces `navigate` for restores and must move the prototype itself.
    */
   persist?: { save: () => unknown; load: (data: unknown, snapshot: Snapshot) => void };
+  /**
+   * Which fields the settings panel disables (preferably with a reason) or
+   * hides, worked out from the current state. Runs after every change, so keep
+   * it quick and free of side effects. The panel cannot set a disabled or
+   * hidden field; the prototype's own code still can.
+   *
+   * ```ts
+   * fieldStates: (s) => ({
+   *   global: { userName: { disabled: !s.global.loggedIn && '로그인 상태에서만 쓸 수 있어요' } },
+   * })
+   * ```
+   */
+  fieldStates?(snapshot: Snapshot & { global: FieldValues<NoInfer<G>> }): BenchFieldStates<NoInfer<G>> | undefined;
   /** Problems the adapter found in its own declaration; listed in the workbench. */
   warnings?: string[];
   /**
@@ -104,6 +128,8 @@ export class Bench<G extends FieldMap = FieldMap> {
   private readonly listeners = new Set<(cause: Cause) => void>();
   private snapshot: Snapshot;
   private stopFns: (() => void)[] = [];
+  /** `fieldStates` problems already reported since the last hello. */
+  private readonly reported = new Set<string>();
 
   constructor(config: BenchConfig<G>, options: BenchOptions = {}) {
     this.config = config;
@@ -171,15 +197,20 @@ export class Bench<G extends FieldMap = FieldMap> {
   }
 
   /**
-   * Re-save the adapter state (`persist.save`) after the prototype changed
-   * something no declared value covers, such as opening a sheet. Call it after
-   * the prototype re-renders.
+   * Re-save the adapter state (`persist.save`) and work out `fieldStates` again
+   * after the prototype changed something no declared value covers, such as
+   * opening a sheet. Call it after the prototype re-renders.
    */
   refresh(): void {
-    if (!this.config.persist) return;
-    const extra = this.saveExtra();
-    this.snapshot = { ...this.snapshot, extra };
-    this.transport?.post({ type: 'extra', extra });
+    const { persist, fieldStates } = this.config;
+    const next = this.withFieldStates(persist ? { ...this.snapshot, extra: this.saveExtra() } : this.snapshot);
+    if (next === this.snapshot) return;
+    this.snapshot = next;
+    this.transport?.post({
+      type: 'extra',
+      ...(persist ? { extra: next.extra } : {}),
+      ...(fieldStates ? { fieldStates: next.fieldStates } : {}),
+    });
   }
 
   /** Show a problem to the person using the workbench. */
@@ -224,6 +255,9 @@ export class Bench<G extends FieldMap = FieldMap> {
         this.jump(message.screen);
         break;
       case 'set':
+        // Only the panel is held back: the prototype's own code may still change
+        // the value, and reset, restore and restart replace the state as a whole.
+        if (this.isLocked(message.scope, message.key, message.screen)) break;
         if (message.scope === 'global') this.applyGlobal(message.key, message.value, 'workbench');
         else if (message.screen) this.applyScreen(message.screen, message.key, message.value, 'workbench');
         break;
@@ -319,6 +353,7 @@ export class Bench<G extends FieldMap = FieldMap> {
 
   private commit(next: Snapshot, cause: Cause, saveExtra = true): void {
     if (saveExtra && this.config.persist) next = { ...next, extra: this.saveExtra() };
+    next = this.withFieldStates(next);
     this.snapshot = next;
     // Post before notifying: a listener may change state again, and its newer
     // snapshot must reach the workbench after this one, not before it.
@@ -335,7 +370,67 @@ export class Bench<G extends FieldMap = FieldMap> {
     }
   }
 
+  private isLocked(scope: Scope, key: string, screen?: string): boolean {
+    const state = fieldStateOf(this.snapshot, scope, key, screen);
+    return Boolean(state.disabled || state.hidden);
+  }
+
+  /** The snapshot with up-to-date `fieldStates`; the same object when nothing changed. */
+  private withFieldStates(snapshot: Snapshot): Snapshot {
+    if (!this.config.fieldStates) return snapshot;
+    const { fieldStates: before, ...state } = snapshot;
+    const fieldStates = this.computeFieldStates(state);
+    return isSame(before, fieldStates) ? snapshot : { ...state, fieldStates };
+  }
+
+  /** Run the adapter's callback and keep only what matters: declared fields that are disabled or hidden. */
+  private computeFieldStates(snapshot: Snapshot): FieldStates {
+    const out: FieldStates = {};
+    try {
+      const raw = this.config.fieldStates!(snapshot as Snapshot & { global: FieldValues<G> }) ?? {};
+      const global = this.cleanStates(raw.global, this.manifest.global, '전역 값');
+      if (global) out.global = global;
+      for (const [id, states] of Object.entries(raw.screens ?? {})) {
+        const def = this.screensById.get(id);
+        if (!def) {
+          this.warnOnce(`fieldStates에 선언하지 않은 화면 "${id}"이 있어요.`);
+          continue;
+        }
+        const screen = this.cleanStates(states, def.fields, `화면 "${id}"의 값`);
+        if (screen) (out.screens ??= {})[id] = screen;
+      }
+    } catch (error) {
+      // A mistake here must not lock anyone out of the panel.
+      this.warnOnce(`fieldStates()가 실패해서 모든 값을 활성으로 둬요: ${error instanceof Error ? error.message : String(error)}`);
+      return {};
+    }
+    return out;
+  }
+
+  private cleanStates(states: Record<string, FieldUiState | undefined> | undefined, fields: FieldMap, where: string): Record<string, FieldUiState> | null {
+    const out: Record<string, FieldUiState> = {};
+    for (const [key, state] of Object.entries(states ?? {})) {
+      if (!(key in fields)) {
+        this.warnOnce(`fieldStates에 선언하지 않은 ${where} "${key}"이 있어요.`);
+        continue;
+      }
+      const clean: FieldUiState = {};
+      if (state?.disabled) clean.disabled = typeof state.disabled === 'string' ? state.disabled : true;
+      if (state?.hidden) clean.hidden = true;
+      if (clean.disabled || clean.hidden) out[key] = clean;
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  private warnOnce(message: string): void {
+    if (this.reported.has(message)) return;
+    this.reported.add(message);
+    this.warn(message);
+  }
+
   private sendHello(): void {
+    this.reported.clear();
+    this.snapshot = this.withFieldStates(this.snapshot);
     this.transport?.post({ type: 'hello', manifest: this.manifest, snapshot: this.snapshot });
   }
 

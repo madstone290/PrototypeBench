@@ -1,4 +1,4 @@
-import type { Manifest, Snapshot, ToPrototype } from '@prototypebench/sdk';
+import { fieldStateOf, type Manifest, type Snapshot, type ToPrototype } from '@prototypebench/sdk';
 import { formatValue, screenMap } from '../describe';
 import { FieldEditor } from './FieldEditor';
 import { Icon } from './Icon';
@@ -11,8 +11,9 @@ interface Props {
 
 export function SettingsPanel({ manifest, snapshot, send }: Props) {
   const screen = snapshot.screen ? screenMap(manifest).get(snapshot.screen) : undefined;
-  const globalKeys = Object.keys(manifest.global);
-  const screenKeys = screen ? Object.keys(screen.fields) : [];
+  const globalKeys = Object.keys(manifest.global).filter((key) => !fieldStateOf(snapshot, 'global', key).hidden);
+  const screenKeys = screen ? Object.keys(screen.fields).filter((key) => !fieldStateOf(snapshot, 'screen', key, screen.id).hidden) : [];
+  const allHidden = screen !== undefined && screenKeys.length === 0 && Object.keys(screen.fields).length > 0;
   const enterWith = screen ? Object.entries(screen.enterWith) : [];
 
   return (
@@ -31,7 +32,7 @@ export function SettingsPanel({ manifest, snapshot, send }: Props) {
           {screen?.description && <p>{screen.description}</p>}
         </div>
         {!screen && <p className="empty">아직 화면이 없습니다. 재시작을 누르거나 목록에서 화면을 고르세요.</p>}
-        {screen && screenKeys.length === 0 && <p className="empty">이 화면에는 바꿀 수 있는 값이 없습니다.</p>}
+        {screen && screenKeys.length === 0 && <p className="empty">{allHidden ? '지금 상태에서는 바꿀 수 있는 값이 없습니다.' : '이 화면에는 바꿀 수 있는 값이 없습니다.'}</p>}
         {screen &&
           screenKeys.map((key) => (
             <FieldEditor
@@ -39,6 +40,7 @@ export function SettingsPanel({ manifest, snapshot, send }: Props) {
               id={`f-${screen.id}-${key}`}
               spec={screen.fields[key]!}
               value={snapshot.screens[screen.id]?.[key]}
+              disabled={fieldStateOf(snapshot, 'screen', key, screen.id).disabled}
               onChange={(value) => send({ type: 'set', scope: 'screen', screen: screen.id, key, value })}
             />
           ))}
@@ -66,6 +68,7 @@ export function SettingsPanel({ manifest, snapshot, send }: Props) {
               id={`f-global-${key}`}
               spec={manifest.global[key]!}
               value={snapshot.global[key]}
+              disabled={fieldStateOf(snapshot, 'global', key).disabled}
               onChange={(value) => send({ type: 'set', scope: 'global', key, value })}
             />
           ))}
