@@ -26,6 +26,8 @@ try {
   for (const name of readdirSync(release)) if (/^prototypebench-sdk-.*\.tgz$/.test(name)) rmSync(join(release, name));
 
   await bundle(join(here, 'src/index.ts'), release, { name: 'PrototypeBench', formats: ['iife'], fileName: () => 'prototypebench-sdk.js' });
+  const script = join(release, 'prototypebench-sdk.js');
+  writeFileSync(script, `/*! PrototypeBench SDK ${manifest.version} | MIT License | Copyright (c) 2026 madstone290 | https://github.com/madstone290/PrototypeBench */\n${readFileSync(script, 'utf8')}`);
   cpSync(join(here, 'example.html'), join(release, 'example.html'));
 
   await bundle(
@@ -42,9 +44,10 @@ try {
   }
   rmSync(join(work, 'types'), { recursive: true });
 
+  cpSync(join(here, '../../LICENSE'), join(work, 'LICENSE'));
   const entry = (name) => ({ types: `./${name}.d.ts`, default: `./${name}.js` });
-  const { name, version, type, peerDependencies, peerDependenciesMeta } = manifest;
-  const published = { name, version, private: true, type, exports: { '.': entry('index'), './react': entry('react') }, peerDependencies, peerDependenciesMeta };
+  const { name, version, license, type, peerDependencies, peerDependenciesMeta } = manifest;
+  const published = { name, version, license, private: true, type, exports: { '.': entry('index'), './react': entry('react') }, peerDependencies, peerDependenciesMeta };
   writeFileSync(join(work, 'package.json'), `${JSON.stringify(published, null, 2)}\n`);
   execSync(`npm pack --silent --pack-destination "${release}"`, { cwd: work, stdio: 'inherit' });
 } finally {

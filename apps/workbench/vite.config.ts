@@ -1,7 +1,23 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const FILE_NAME = 'PrototypeBench.html';
+
+/** What ends up inside the page. Their licenses have to travel with it. */
+const BUNDLED = [
+  ['PrototypeBench', '../../LICENSE'],
+  ['React, React DOM and Scheduler', '../../node_modules/react/LICENSE'],
+  ['Lucide', '../../node_modules/lucide-react/LICENSE'],
+  ['Pretendard', '../../node_modules/pretendard/dist/LICENSE.txt'],
+] as const;
+
+function licenses(): string {
+  const texts = BUNDLED.map(([name, path]) => `${name}\n\n${readFileSync(new URL(path, import.meta.url), 'utf8').trim()}`);
+  // Two hyphens in a row are not allowed in an HTML comment.
+  return texts.join('\n\n==========\n\n').replace(/-{2,}/g, (line) => '='.repeat(line.length));
+}
 
 /**
  * Puts the script and styles inside the page, leaving one file that opens with
@@ -27,7 +43,7 @@ function singleFile(): Plugin {
         html = html.replace(inlined.tag, () => inlined.text);
         delete bundle[name];
       }
-      page.source = html.replace('<head>', '<head>\n    <!-- Includes the Pretendard font. Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard. SIL Open Font License 1.1: https://github.com/orioncactus/pretendard -->');
+      page.source = `${html.trimEnd()}\n<!--\n${licenses()}\n-->\n`;
       page.fileName = FILE_NAME;
     },
   };

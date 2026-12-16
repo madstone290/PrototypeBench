@@ -1,5 +1,6 @@
 {
   "name": "prototypebench",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -16,6 +17,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
