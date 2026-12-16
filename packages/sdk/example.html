@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HTML 프로토타입 예제</title>
+    <style>
+      body { margin: 0; padding: 48px 24px; font: 16px/1.5 system-ui, sans-serif; }
+      button { padding: 10px 16px; font: inherit; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <section data-screen="login">
+      <h1>로그인</h1>
+      <p data-error style="color: #b3261e">로그인하지 못했어요. 다시 시도해 주세요.</p>
+      <button data-login>로그인</button>
+    </section>
+    <section data-screen="home">
+      <h1>홈</h1>
+      <p data-hello></p>
+      <button data-logout>로그아웃</button>
+    </section>
+
+    <!-- 1. SDK를 넣는다. 이 파일과 같은 폴더에 둔다. -->
+    <script src="prototypebench-sdk.js"></script>
+    <script>
+      const { createBench, field } = PrototypeBench;
+
+      // 2. 화면과 조절할 값을 선언한다.
+      const bench = createBench({
+        app: { name: 'HTML 예제' },
+        entry: 'login',
+        global: {
+          userName: field.text('사용자 이름', '김민지'),
+        },
+        screens: [
+          {
+            id: 'login',
+            title: '로그인',
+            entryPoint: '앱 시작',
+            state: { failed: field.boolean('로그인 실패') },
+            links: ['home'],
+          },
+          { id: 'home', title: '홈', links: ['login'] },
+        ],
+      });
+
+      // 3. 지금 화면과 값으로 페이지를 그린다.
+      const $ = (selector) => document.querySelector(selector);
+      function render() {
+        const { screen } = bench.getSnapshot();
+        for (const section of document.querySelectorAll('[data-screen]')) section.hidden = section.dataset.screen !== screen;
+        $('[data-error]').hidden = !bench.screenState('login').failed;
+        $('[data-hello]').textContent = `${bench.global('userName')}님, 안녕하세요.`;
+      }
+      bench.subscribe(render);
+
+      // 4. 앱 안의 버튼도 SDK로 화면을 옮긴다.
+      $('[data-login]').onclick = () => bench.go('home');
+      $('[data-logout]').onclick = () => bench.go('login');
+
+      // 5. 첫 화면을 알리고 워크벤치와 연결한다.
+      bench.reportScreen('login');
+      bench.start();
+    </script>
+  </body>
+</html>

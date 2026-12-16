@@ -12,7 +12,8 @@ import { forgetHistory } from './historyStore';
 import { usePrototype } from './usePrototype';
 import { traversedLinks, undeclaredLinks, visitedScreens } from './session';
 
-const DEFAULT_URL = import.meta.env.VITE_PROTOTYPE_URL ?? 'http://localhost:5181/';
+// The demo runs next to the workbench only in this repository.
+const DEFAULT_URL = import.meta.env.VITE_PROTOTYPE_URL ?? (import.meta.env.MODE === 'standalone' ? '' : 'http://localhost:5181/');
 const URL_KEY = 'prototypebench.url';
 const RECENT_KEY = 'prototypebench.recent';
 const DEVICE_KEY = 'prototypebench.device';

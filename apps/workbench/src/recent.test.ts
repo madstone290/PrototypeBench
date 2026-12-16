@@ -27,6 +27,8 @@ describe('recent prototypes', () => {
     ['https://x.dev/proto/v7.html', 'https://x.dev/proto/v7.html'],
     ['/proto.html', '/proto.html'],
     ['   ', ''],
+    ['"C:\\내 작업\\a #1.html"', 'file:///C:/%EB%82%B4%20%EC%9E%91%EC%97%85/a%20%231.html'],
+    ['file:///C:/proto/a.html', 'file:///C:/proto/a.html'],
     ['http://', 'http://'],
   ])('reads a typed address: %s', (typed, address) => {
     expect(normalizeAddress(typed)).toBe(address);
@@ -35,6 +37,8 @@ describe('recent prototypes', () => {
   it('shortens addresses without losing the path', () => {
     expect(shortAddress('http://localhost:5181/')).toBe('localhost:5181');
     expect(shortAddress('https://x.dev/proto/v7.html')).toBe('x.dev/proto/v7.html');
+    expect(shortAddress(normalizeAddress('C:\\proto\\로그인 #50%.html'))).toBe('로그인 #50%.html');
+    expect(shortAddress('file:///C:/proto/50%.html')).toBe('50%.html');
   });
 });
 

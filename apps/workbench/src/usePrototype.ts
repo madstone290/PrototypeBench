@@ -8,7 +8,10 @@ const CONNECT_TIMEOUT_MS = 5000;
 
 function originOf(url: string): string {
   try {
-    return new URL(url, window.location.href).origin;
+    const { origin, protocol } = new URL(url, window.location.href);
+    // A file on disk cannot be named as a target, whatever `origin` says
+    // (`null` by the standard, `file://` in Chrome).
+    return /^https?:$/.test(protocol) ? origin : '*';
   } catch {
     return '*';
   }

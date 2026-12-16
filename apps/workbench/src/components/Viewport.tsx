@@ -81,6 +81,11 @@ export function Viewport({ url, frameKey, iframeRef, onFrameLoad, device, zoom, 
           <Icon name="unlink" />
           <div>
             <strong>어댑터가 응답하지 않습니다</strong>
+            {url.startsWith('file:') && window.location.protocol !== 'file:' && (
+              <p>
+                브라우저는 웹 주소로 연 워크벤치가 컴퓨터의 파일을 여는 것을 막습니다. <code>PrototypeBench.html</code> 파일로 연 워크벤치에서 연결하세요.
+              </p>
+            )}
             <p>
               주소가 맞는지, 프로토타입 서버가 켜져 있는지, 프로토타입에서 <code>bench.start()</code>를 호출했는지 확인하세요.
             </p>

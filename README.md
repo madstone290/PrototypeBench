@@ -18,6 +18,50 @@ npm run dev
 
 워크벤치는 처음에 데모 프로토타입에 연결된다. 다른 프로토타입은 왼쪽 위의 프로토타입 이름을 눌러 펼친 뒤, **새 연결**에 주소를 넣고 **연결**을 누르거나 최근 목록에서 고른다.
 
+## 다른 곳에서 쓰기
+
+```powershell
+npm run release
+```
+
+`release` 폴더에 네 파일이 만들어진다. 필요한 것만 복사해 쓴다.
+
+| 파일 | 용도 |
+|---|---|
+| `PrototypeBench.html` | 워크벤치. 더블클릭으로 연다 |
+| `prototypebench-sdk.js` | HTML 프로토타입에 `<script>`로 넣는 SDK |
+| `prototypebench-sdk-0.1.0.tgz` | React·Vite 같은 빌드 프로젝트에 설치하는 SDK(React 훅, 타입 포함) |
+| `example.html` | `prototypebench-sdk.js`를 쓰는 예제 |
+
+### 워크벤치 (PrototypeBench.html)
+Chrome이나 Edge에서 더블클릭으로 연다. 설치, Node, 서버, 인터넷이 필요 없다.
+
+- 처음에는 연결이 없는 상태로 열린다. **새 연결**에 프로토타입 주소나 HTML 파일 경로를 넣는다. 탐색기의 **경로로 복사**로 얻은 `"C:\작업\example.html"`을 그대로 붙여 넣어도 된다.
+- 파일 경로는 파일로 연 워크벤치에서만 된다. `http://localhost:5180`으로 연 워크벤치는 브라우저가 컴퓨터의 파일을 여는 것을 막는다.
+- 히스토리와 최근 목록은 파일이 아니라 브라우저에 저장되므로 파일과 함께 옮겨지지 않는다.
+- 프로토타입이 `allowedOrigins`를 지정했다면 `'null'`을 추가해야 연결된다(파일로 연 페이지의 출처는 `null`이다).
+
+### HTML 프로토타입
+`prototypebench-sdk.js`를 HTML과 같은 폴더에 두고 어댑터를 적는다. SDK의 모든 기능은 `PrototypeBench`에 들어 있다. 전체 예시는 [packages/sdk/example.html](packages/sdk/example.html)에 있다.
+
+```html
+<script src="prototypebench-sdk.js"></script>
+<script>
+  const { createBench, field } = PrototypeBench;
+  const bench = createBench({ /* 화면과 값 선언 */ });
+  bench.subscribe(render);      // 값이나 화면이 바뀌면 다시 그린다
+  bench.reportScreen('login');  // 첫 화면
+  bench.start();
+</script>
+```
+
+### 빌드 프로젝트 (React 등)
+```powershell
+npm install C:\경로\prototypebench-sdk-0.1.0.tgz
+```
+
+설치한 뒤에는 아래 [프로토타입 연결하기](#프로토타입-연결하기-어댑터)와 똑같이 `@prototypebench/sdk`와 `@prototypebench/sdk/react`에서 가져온다.
+
 ## 기능
 
 ### 두 가지 진입 방식
@@ -175,5 +219,6 @@ SDK 없이 프로토콜을 직접 구현할 때는 `hello`와 `snapshot`의 스�
 | `npm test` | 단위 테스트 (Vitest) |
 | `npm run typecheck` | 전체 타입 검사 |
 | `npm run build` | 워크벤치·데모 프로덕션 빌드 |
+| `npm run release` | 다른 곳에서 쓸 워크벤치·SDK 파일을 `release`에 만든다 (`build:standalone`과 `build:sdk`를 차례로 실행) |
 
 워크벤치가 처음 열 프로토타입 주소는 `VITE_PROTOTYPE_URL` 환경 변수로 바꿀 수 있다(기본 `http://localhost:5181/`).

@@ -62,9 +62,15 @@ export function createRemovals({ onChange, onForget }: { onChange: (pending: str
   };
 }
 
-/** Complete an address typed without its scheme, so `localhost:5173` works. */
+/**
+ * Complete an address typed without its scheme, so `localhost:5173` works,
+ * and turn a Windows path (quoted, as Explorer copies it) into an address.
+ */
 export function normalizeAddress(typed: string): string {
-  const text = typed.trim();
+  const text = typed.trim().replace(/^"(.*)"$/, '$1');
+  if (/^[a-z]:[\\/]/i.test(text)) {
+    return `file:///${text.replace(/\\/g, '/').split('/').map((part, i) => (i === 0 ? part : encodeURIComponent(part))).join('/')}`;
+  }
   // An empty field, or a path on the workbench's own server.
   if (text === '' || text.startsWith('/')) return text;
   try {
@@ -76,5 +82,13 @@ export function normalizeAddress(typed: string): string {
 
 /** The part of an address that tells prototypes apart. */
 export function shortAddress(url: string): string {
+  if (url.startsWith('file:')) {
+    const name = url.slice(url.lastIndexOf('/') + 1);
+    try {
+      return decodeURIComponent(name);
+    } catch {
+      return name;
+    }
+  }
   return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 }
